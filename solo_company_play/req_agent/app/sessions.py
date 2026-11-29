@@ -30,6 +30,7 @@ def new_session(raw_text: str) -> dict:
         "round": 0,                  # 澄清轮数
         "assessment": None,          # 最近一次评估结果（cleaned）
         "clarify_log": [],           # [{question, answer}] 审计记录
+        "amendments": [],            # [{text}] 客户补充/变更记录（进导出报告）
         "spec": None,
         "prd_md": None,
         "tech": None,

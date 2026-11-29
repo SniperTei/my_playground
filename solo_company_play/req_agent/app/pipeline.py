@@ -119,7 +119,7 @@ def generate_tasks(llm, spec: dict, tech: dict) -> list[dict]:
 
 def build_docs_md(raw_text: str, assessment: dict, clarify_log: list[dict],
                   spec: dict, prd_md: str, tech: dict, tasks: list[dict],
-                  truncated: bool = False) -> str:
+                  truncated: bool = False, amendments: list[dict] | None = None) -> str:
     """纯 Python 拼接完整交付 markdown。spec 需已剥离内部键。"""
     parts: list[str] = []
 
@@ -135,6 +135,10 @@ def build_docs_md(raw_text: str, assessment: dict, clarify_log: list[dict],
             parts.append(f"- **问：** {item['question']}\n  **答：** {item.get('answer') or '（跳过/未答）'}\n")
     else:
         parts.append("（输入即就绪，无澄清环节）\n")
+    if amendments:
+        parts.append("### 客户补充/变更记录\n")
+        for i, a in enumerate(amendments, 1):
+            parts.append(f"**变更 {i}：**\n\n<变更>\n{a.get('text')}\n</变更>\n\n")
 
     parts.append("## 〇、成熟度评估\n")
     dims = assessment.get("dims", {})

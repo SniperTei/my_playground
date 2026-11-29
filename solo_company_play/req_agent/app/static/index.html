@@ -209,7 +209,17 @@ table.tasks td.tid { font-family: ui-monospace, Menlo, monospace; color: var(--b
       <div id="paneTech" class="hidden"></div>
       <div id="paneTasks" class="hidden"></div>
     </div>
+    <div class="card hidden" id="amendCard">
+      <h2>客户补充/变更需求</h2>
+      <textarea id="amendText" style="min-height:90px" placeholder="客户看完方案后新增或改动的内容，例如：&#10;还要能导出 Excel；跟进提醒改成每天早上推送一次"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button id="btnAmend" onclick="submitAmend()">提交变更，重新评估</button>
+        <button class="ghost" onclick="$('amendCard').classList.add('hidden')">取消</button>
+        <span class="hint">已生成的三件套会全部作废，基于新需求重新走评估→澄清→生成；变更记录会写进导出报告。</span>
+      </div>
+    </div>
     <div class="row">
+      <button class="ghost" onclick="$('amendCard').classList.toggle('hidden'); $('amendText').focus()">✎ 补充/变更需求</button>
       <button class="ghost" onclick="resetAll()">分析新的需求</button>
     </div>
   </div>
@@ -446,6 +456,22 @@ async function exportMd() {
   a.download = "需求分析报告.md";
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+async function submitAmend() {
+  const text = $("amendText").value.trim();
+  if (!text) { alertBox("请填写变更内容", "err"); return; }
+  clearAlert();
+  busy($("btnAmend"), true, "重新评估中…");
+  try {
+    const d = await api("/api/amend", { session_id: sid, text });
+    $("amendCard").classList.add("hidden");
+    $("amendText").value = "";
+    state.prd_md = null; state.spec = null; state.tech = null; state.tasks = null;
+    alertBox("需求已变更，旧三件套已作废。请回答澄清问题（如有）后重新生成。", "warn");
+    applyAssess(d);
+  } catch (e) { alertBox("变更失败：" + e.message, "err"); }
+  busy($("btnAmend"), false);
 }
 
 function resetAll() {

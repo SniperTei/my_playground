@@ -218,6 +218,37 @@ def regen(part: str, req: SidReq):
     return {"tasks": tasks}
 
 
+class AmendReq(BaseModel):
+    session_id: str
+    text: str
+
+
+@app.post("/api/amend")
+def amend(req: AmendReq):
+    """看完三件套后客户补充/变更需求：追加进 brief 重新评估，并清空已生成结果。"""
+    text = (req.text or "").strip()
+    if not text:
+        raise HTTPException(422, "变更内容不能为空")
+    s = _session(req.session_id)
+    _require_assessment(s)
+    text, truncated = schemas.clamp_input(text)
+
+    new_brief = (s["brief"] + f"\n\n## 客户补充/变更（第 {len(s.get('amendments') or []) + 1} 次）\n" + text)
+    try:
+        assessment = pipeline.assess(_llm, new_brief)
+    except Exception as e:
+        raise HTTPException(502, f"重新评估失败：{e}")
+
+    # 变更使旧三件套失效：全部清空，生成端点会基于新 brief 重建
+    amendments = list(s.get("amendments") or []) + [{"text": text}]
+    sessions.update_session(req.session_id, brief=new_brief, amendments=amendments,
+                            assessment=assessment, round=0,
+                            spec=None, prd_md=None, tech=None, tasks=None)
+    resp = _assess_response(req.session_id, sessions.get_session(req.session_id))
+    resp["invalidated"] = True
+    return resp
+
+
 @app.get("/api/session/{sid}")
 def get_session_state(sid: str):
     """刷新恢复：返回会话全量。"""
@@ -231,6 +262,7 @@ def get_session_state(sid: str):
         "round": s.get("round", 0),
         "raw_text": s.get("raw_text", ""),
         "clarify_log": s.get("clarify_log", []),
+        "amendments": s.get("amendments", []),
         "spec": _strip_spec(s["spec"]) if s.get("spec") else None,
         "prd_md": s.get("prd_md"),
         "tech": s.get("tech"),
@@ -257,7 +289,7 @@ def export_md(sid: str, part: str = "all"):
         content = pipeline.build_docs_md(
             s["raw_text"], s["assessment"], s.get("clarify_log") or [],
             _strip_spec(s["spec"]), s["prd_md"], s["tech"], s["tasks"],
-            truncated=bool(s.get("truncated")))
+            truncated=bool(s.get("truncated")), amendments=s.get("amendments") or [])
         fname = "需求分析报告.md"
 
     quoted = urllib.parse.quote(fname)

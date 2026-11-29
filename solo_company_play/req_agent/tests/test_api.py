@@ -132,6 +132,45 @@ def test_regen_part_and_downstream(client):
     assert client.post("/api/regen/tech", json={"session_id": "nope"}).status_code == 404
 
 
+# ---------- amend（需求变更） ----------
+
+def test_amend_invalidates_artifacts_and_reassesses(client, monkeypatch):
+    sid = client.post("/api/analyze", json={"text": "x"}).json()["session_id"]
+    for p in ("prd", "tech", "tasks"):
+        client.post(f"/api/generate/{p}", json={"session_id": sid})
+
+    # 变更后重新评估 → 又出现澄清问题
+    monkeypatch.setattr(pipeline, "assess", lambda llm, brief: dict(NOT_READY))
+    r = client.post("/api/amend", json={"session_id": sid, "text": "还要能导出 Excel"})
+    body = r.json()
+    assert r.status_code == 200 and body["invalidated"] is True
+    assert body["questions"] and body["round"] == 0  # 新一轮澄清周期
+
+    state = client.get(f"/api/session/{sid}").json()
+    assert state["prd_md"] is None and state["spec"] is None
+    assert state["tech"] is None and state["tasks"] is None
+    assert "导出 Excel" in state["amendments"][0]["text"]
+
+    # 清空后可基于新 brief 重新生成
+    monkeypatch.setattr(pipeline, "assess", lambda llm, brief: dict(GOOD_ASSESS))
+    assert client.post("/api/generate/prd", json={"session_id": sid}).status_code == 200
+
+
+def test_amend_empty_and_unknown_session(client):
+    sid = client.post("/api/analyze", json={"text": "x"}).json()["session_id"]
+    assert client.post("/api/amend", json={"session_id": sid, "text": "  "}).status_code == 422
+    assert client.post("/api/amend", json={"session_id": "nope", "text": "x"}).status_code == 404
+
+
+def test_export_contains_amendment_log(client):
+    sid = client.post("/api/analyze", json={"text": "x"}).json()["session_id"]
+    client.post("/api/amend", json={"session_id": sid, "text": "加个导出"})
+    for p in ("prd", "tech", "tasks"):
+        client.post(f"/api/generate/{p}", json={"session_id": sid})
+    r = client.get(f"/api/export/{sid}")
+    assert "客户补充/变更记录" in r.text and "加个导出" in r.text
+
+
 # ---------- session / export / 404 ----------
 
 def test_session_state_recovery(client):

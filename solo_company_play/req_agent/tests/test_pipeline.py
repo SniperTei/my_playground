@@ -173,3 +173,10 @@ def test_build_docs_md_no_clarify():
     md = pipeline.build_docs_md("清晰需求", GOOD_ASSESS, [], _clean(GOOD_SPEC),
                                 GOOD_PRD, GOOD_TECH, GOOD_TASKS["tasks"])
     assert "无澄清环节" in md
+
+
+def test_build_docs_md_amendments():
+    md = pipeline.build_docs_md("需求", GOOD_ASSESS, [], _clean(GOOD_SPEC),
+                                GOOD_PRD, GOOD_TECH, GOOD_TASKS["tasks"],
+                                amendments=[{"text": "加导出 Excel"}])
+    assert "客户补充/变更记录" in md and "加导出 Excel" in md
