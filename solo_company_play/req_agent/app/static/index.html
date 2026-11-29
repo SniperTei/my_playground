@@ -134,6 +134,8 @@ table.tasks td.tid { font-family: ui-monospace, Menlo, monospace; color: var(--b
   <header>
     <h1>需求分析 Agent</h1>
     <span class="tag">RAW INPUT → PRD · TECH · TASKS</span>
+    <div class="spacer"></div>
+    <button class="ghost hidden" id="btnReset" onclick="resetAll()">↺ 重开</button>
   </header>
   <div id="alert" class="alert hidden"></div>
 
@@ -182,7 +184,10 @@ table.tasks td.tid { font-family: ui-monospace, Menlo, monospace; color: var(--b
       <div class="step" id="stepTech"><span class="no">C3</span> 技术选型</div>
       <div class="step" id="stepTasks"><span class="no">C4</span> 任务拆解</div>
     </div>
-    <div class="hint" style="margin-top:10px">LLM 输出会经 Python 确定性校验，不合格自动打回重写。</div>
+    <div class="row" style="margin-top:14px">
+      <button class="ghost" id="btnStop" onclick="stopGenerate()">■ 停止</button>
+      <span class="hint">停止只中止本地等待；服务端这一步会继续生成完毕并存进会话，刷新页面可取回已生成的部分。LLM 输出会经 Python 确定性校验，不合格自动打回重写。</span>
+    </div>
   </div>
 
   <!-- 状态4：结果 -->
@@ -223,6 +228,7 @@ function setView(name) {
   $("stClarify").classList.toggle("hidden", name !== "clarify");
   $("stGen").classList.toggle("hidden", name !== "gen");
   $("stResult").classList.toggle("hidden", name !== "result");
+  $("btnReset").classList.toggle("hidden", name === "input");
 }
 function busy(btn, on, label) {
   btn.disabled = on;
@@ -230,10 +236,10 @@ function busy(btn, on, label) {
   else btn.textContent = btn.dataset.t;
 }
 
-async function api(path, body) {
+async function api(path, body, signal) {
   const r = await fetch(path, body ? {
-    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
-  } : {});
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), signal
+  } : { signal });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
   return data;
@@ -321,62 +327,85 @@ async function clarify(action) {
 }
 
 // ---------- 分步生成 ----------
+let aborter = null; // 当前生成链的 AbortController
+
+function stopGenerate() {
+  if (aborter) aborter.abort();
+}
+
 async function startGenerate() {
   clearAlert();
   setView("gen");
   ["stepPrd", "stepTech", "stepTasks"].forEach(id => { const el = $(id); el.className = "step"; });
+  aborter = new AbortController();
+  const sig = aborter.signal;
   try {
     $("stepPrd").className = "step doing";
-    const prd = await api("/api/generate/prd", { session_id: sid });
+    const prd = await api("/api/generate/prd", { session_id: sid }, sig);
     state.prd_md = prd.prd_md; state.spec = prd.spec;
     $("stepPrd").className = "step done";
 
     $("stepTech").className = "step doing";
-    state.tech = (await api("/api/generate/tech", { session_id: sid })).tech;
+    state.tech = (await api("/api/generate/tech", { session_id: sid }, sig)).tech;
     $("stepTech").className = "step done";
 
     $("stepTasks").className = "step doing";
-    state.tasks = (await api("/api/generate/tasks", { session_id: sid })).tasks;
+    state.tasks = (await api("/api/generate/tasks", { session_id: sid }, sig)).tasks;
     $("stepTasks").className = "step done";
 
     renderResult();
     setView("result");
   } catch (e) {
+    if (e.name === "AbortError") {
+      const doing = ["stepPrd", "stepTech", "stepTasks"].find(id => $(id).classList.contains("doing"));
+      if (doing) $(doing).className = "step";
+      alertBox("已停止等待。服务端会话保留，重新点生成会跳过已完成的部分；或「↺ 重开」分析新需求。", "warn");
+      setView("clarify");
+      return;
+    }
     const doing = ["stepPrd", "stepTech", "stepTasks"].find(id => $(id).classList.contains("doing"));
     if (doing) $(doing).className = "step fail";
     alertBox("生成失败：" + e.message + "（可在结果页重试单段）", "err");
     // 已有部分则直接进结果页
     if (state.prd_md) { renderResult(); setView("result"); }
     else setView("clarify");
-  }
+  } finally { aborter = null; }
 }
 
 async function regen(part) {
   clearAlert();
   const map = { prd: "stepPrd", tech: "stepTech", tasks: "stepTasks" };
   const el = $(map[part]); el.className = "step doing";
-  // 回到进度页视觉但保留结果上下文：直接在按钮上体现即可
   setView("gen"); $(map[part]).className = "step doing";
+  aborter = new AbortController();
+  const sig = aborter.signal;
   try {
     if (part === "prd") {
-      // 强制重生成：会话里置空（用 hack——直接调用，后端幂等只在已有结果时跳过）
-      await fetch("/api/regen/" + part, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ session_id: sid }) })
-        .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.detail || r.status); return d; }))
-        .then(d => { state.prd_md = d.prd_md; state.spec = d.spec; state.tech = null; state.tasks = null; });
-      $("stepTech").className = "step"; $("stepTasks").className = "step";
+      const d = await api("/api/regen/" + part, { session_id: sid }, sig);
+      state.prd_md = d.prd_md; state.spec = d.spec;
+      $("stepTech").className = "step done"; $("stepTasks").className = "step done";
     } else if (part === "tech") {
-      const d = await api("/api/regen/" + part, { session_id: sid });
-      state.tech = d.tech; state.tasks = null; $("stepTasks").className = "step";
+      const d = await api("/api/regen/" + part, { session_id: sid }, sig);
+      state.tech = d.tech; $("stepTasks").className = "step done";
     } else {
-      state.tasks = (await api("/api/regen/" + part, { session_id: sid })).tasks;
+      await api("/api/regen/" + part, { session_id: sid }, sig);
     }
+    // regen 会连带重建下游，拉会话全量同步本地状态
+    const full = await api(`/api/session/${sid}`, null, sig);
+    state.tech = full.tech; state.tasks = full.tasks;
     el.className = "step done";
     renderResult(); setView("result");
   } catch (e) {
+    if (e.name === "AbortError") {
+      el.className = "step";
+      alertBox("已停止等待；会话中该段仍是旧版结果，刷新结果页即可继续。", "warn");
+      if (state.prd_md) { renderResult(); setView("result"); } else setView("clarify");
+      return;
+    }
     el.className = "step fail";
     alertBox("重生成失败：" + e.message, "err");
     if (state.prd_md) { renderResult(); setView("result"); }
-  }
+  } finally { aborter = null; }
 }
 
 // ---------- 结果渲染 ----------
@@ -420,6 +449,7 @@ async function exportMd() {
 }
 
 function resetAll() {
+  if (aborter) aborter.abort();
   sid = null; localStorage.removeItem("req_sid");
   state = { ready: false, questions: [], round: 0, forced: false, prd_md: null, spec: null, tech: null, tasks: null };
   $("inputText").value = "";
