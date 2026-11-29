@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>需求分析 Agent</title>
+<style>
+:root {
+  --blue: #1d4ed8; --blue-dark: #1e40af; --blue-soft: #eff6ff;
+  --ink: #0f172a; --muted: #64748b; --line: #cbd5e1; --bg-grid: #f1f5f9;
+  --card: #ffffff; --ok: #059669; --warn: #d97706; --err: #dc2626;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background:
+    linear-gradient(var(--bg-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px),
+    #f8fafc;
+  background-size: 28px 28px, 28px 28px;
+  min-height: 100vh;
+}
+.wrap { max-width: 860px; margin: 0 auto; padding: 20px 14px 60px; }
+header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 18px; }
+header h1 { font-size: 22px; letter-spacing: 1px; color: var(--blue-dark); }
+header .tag {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+  padding: 2px 8px; border-radius: 4px; background: #fff;
+}
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px; margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .06);
+  animation: up .25s ease;
+}
+@keyframes up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; } }
+.card h2 { font-size: 15px; color: var(--blue-dark); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.card h2::before { content: ""; width: 8px; height: 8px; background: var(--blue); border-radius: 2px; }
+textarea {
+  width: 100%; min-height: 130px; border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px; font-size: 15px; font-family: inherit; resize: vertical; line-height: 1.6;
+}
+textarea:focus { outline: 2px solid var(--blue-soft); border-color: var(--blue); }
+button {
+  background: var(--blue); color: #fff; border: none; border-radius: 8px;
+  padding: 10px 22px; font-size: 15px; cursor: pointer; font-family: inherit;
+}
+button:hover { background: var(--blue-dark); }
+button:disabled { background: #94a3b8; cursor: not-allowed; }
+button.ghost {
+  background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 6px 14px; font-size: 13px;
+}
+button.ghost:hover { color: var(--blue); border-color: var(--blue); background: transparent; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.spacer { flex: 1; }
+
+/* 评估结果 */
+.dimgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 12px 0; }
+.dim { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.dim b { display: flex; justify-content: space-between; }
+.st { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+.st.clear { background: #d1fae5; color: var(--ok); }
+.st.vague { background: #fef3c7; color: var(--warn); }
+.st.missing { background: #fee2e2; color: var(--err); }
+.dim p { color: var(--muted); margin-top: 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 澄清问题卡 */
+.qcard { border-left: 3px solid var(--blue); padding: 10px 12px; background: var(--blue-soft); border-radius: 0 8px 8px 0; margin-bottom: 14px; }
+.qcard .q { font-size: 14px; font-weight: 600; }
+.qcard .q span.qid { font-family: ui-monospace, Menlo, monospace; color: var(--blue); margin-right: 6px; }
+.qcard .why { font-size: 12px; color: var(--muted); margin: 4px 0; }
+.qcard input {
+  width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  font-size: 14px; font-family: inherit; margin-top: 6px;
+}
+.qcard .eg { font-size: 12px; color: var(--blue); margin-top: 4px; }
+
+/* 生成进度 */
+.steps { display: flex; flex-direction: column; gap: 8px; }
+.step { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.step .no { font-family: ui-monospace, Menlo, monospace; color: var(--muted); font-size: 12px; }
+.step.doing { border-color: var(--blue); background: var(--blue-soft); }
+.step.doing::after { content: "…生成中"; color: var(--blue); margin-left: auto; font-size: 12px; animation: blink 1.2s infinite; }
+.step.done { border-color: var(--ok); }
+.step.done::after { content: "✓"; color: var(--ok); margin-left: auto; }
+.step.fail { border-color: var(--err); }
+.step.fail::after { content: "✗ 失败，可重试"; color: var(--err); margin-left: auto; font-size: 12px; }
+@keyframes blink { 50% { opacity: .4; } }
+
+/* 结果 Tab */
+.tabs { display: flex; gap: 6px; border-bottom: 2px solid var(--line); margin-bottom: 14px; }
+.tabs button { background: none; color: var(--muted); border: none; border-radius: 6px 6px 0 0; padding: 8px 16px; font-size: 14px; }
+.tabs button.active { color: var(--blue-dark); background: var(--blue-soft); font-weight: 600; }
+.md { line-height: 1.75; font-size: 14px; overflow-x: auto; }
+.md h1 { font-size: 20px; margin: 14px 0 10px; color: var(--blue-dark); }
+.md h2 { font-size: 16px; margin: 16px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.md h3 { font-size: 14px; margin: 12px 0 6px; color: var(--blue-dark); }
+.md p { margin: 6px 0; }
+.md ul, .md ol { margin: 6px 0 6px 22px; }
+.md blockquote { border-left: 3px solid var(--blue); background: var(--blue-soft); padding: 6px 12px; margin: 8px 0; color: var(--muted); }
+.md table { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.md th, .md td { border: 1px solid var(--line); padding: 4px 10px; }
+.md th { background: var(--blue-soft); }
+.md code { font-family: ui-monospace, Menlo, monospace; background: var(--bg-grid); padding: 1px 4px; border-radius: 3px; font-size: 13px; }
+
+/* 技术选型卡 / 任务表 */
+.techcard { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+.techcard b { color: var(--blue-dark); }
+.techcard .rec { font-size: 15px; font-weight: 600; margin: 4px 0; }
+.techcard .rsn { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.techcard .alt { font-size: 12px; color: var(--blue); margin-top: 4px; }
+table.tasks { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.tasks th, table.tasks td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+table.tasks th { background: var(--blue-soft); font-size: 12px; }
+table.tasks td.tid { font-family: ui-monospace, Menlo, monospace; color: var(--blue-dark); white-space: nowrap; }
+.prio { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+.prio.P0 { background: #fee2e2; color: var(--err); }
+.prio.P1 { background: #fef3c7; color: var(--warn); }
+.prio.P2 { background: #e2e8f0; color: var(--muted); }
+
+.alert { border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
+.alert.err { background: #fee2e2; color: var(--err); }
+.alert.warn { background: #fef3c7; color: var(--warn); }
+.hidden { display: none !important; }
+.summary { font-size: 14px; line-height: 1.7; color: var(--ink); background: var(--blue-soft); padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
+@media (max-width: 600px) { .wrap { padding: 12px 10px 50px; } .dimgrid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>需求分析 Agent</h1>
+    <span class="tag">RAW INPUT → PRD · TECH · TASKS</span>
+  </header>
+  <div id="alert" class="alert hidden"></div>
+
+  <!-- 状态1：输入 -->
+  <div id="stInput" class="card">
+    <h2>粘贴客户需求</h2>
+    <textarea id="inputText" placeholder="客户原话、微信聊天记录、邮件、一句话……什么都行，质量不限。&#10;例如：帮我做个客户跟进小工具"></textarea>
+    <div class="row" style="margin-top:12px">
+      <button id="btnAnalyze" onclick="analyze()">分析需求</button>
+      <span class="hint">Agent 会先评估成熟度：够清晰就直接产出三件套，不够就替你列出该问客户的问题</span>
+    </div>
+  </div>
+
+  <!-- 状态2：评估结果 + 澄清 -->
+  <div id="stClarify" class="hidden">
+    <div class="card">
+      <h2>需求概况</h2>
+      <div id="summaryBox" class="summary"></div>
+      <div id="dimGrid" class="dimgrid"></div>
+      <div class="hint">评估基于原文依据，没提到的维度一律标「缺失」——不会脑补。</div>
+    </div>
+    <div id="forceBox" class="alert warn hidden">已达澄清轮数上限，以下按现有信息直接生成（假设会标注在报告中）。</div>
+    <div class="card" id="qCard">
+      <h2>澄清问题（拿去问客户，或按理解填写）</h2>
+      <div id="qList"></div>
+      <div class="row" style="margin-top:14px">
+        <button id="btnSubmitAns" onclick="clarify('submit')">提交回答，重新评估</button>
+        <button class="ghost" onclick="clarify('skip')">跳过，直接生成</button>
+        <span id="roundHint" class="hint"></span>
+      </div>
+    </div>
+    <div class="card hidden" id="goCard">
+      <h2>需求已就绪</h2>
+      <div class="row">
+        <button id="btnGo" onclick="startGenerate()">生成三件套（PRD / 技术选型 / 任务拆解）</button>
+        <span class="hint">约 1~2 分钟，分三步生成</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 状态3：生成中 -->
+  <div id="stGen" class="card hidden">
+    <h2>生成进度</h2>
+    <div class="steps">
+      <div class="step" id="stepPrd"><span class="no">C1/C2</span> PRD 需求文档</div>
+      <div class="step" id="stepTech"><span class="no">C3</span> 技术选型</div>
+      <div class="step" id="stepTasks"><span class="no">C4</span> 任务拆解</div>
+    </div>
+    <div class="hint" style="margin-top:10px">LLM 输出会经 Python 确定性校验，不合格自动打回重写。</div>
+  </div>
+
+  <!-- 状态4：结果 -->
+  <div id="stResult" class="hidden">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <div class="tabs">
+          <button id="tabPrd" class="active" onclick="showTab('prd')">PRD 文档</button>
+          <button id="tabTech" onclick="showTab('tech')">技术选型</button>
+          <button id="tabTasks" onclick="showTab('tasks')">任务拆解</button>
+        </div>
+        <div class="spacer"></div>
+        <button class="ghost" onclick="regen('prd')">重生成 PRD</button>
+        <button class="ghost" onclick="regen('tech')">重生成选型</button>
+        <button class="ghost" onclick="regen('tasks')">重生成任务</button>
+        <button onclick="exportMd()">导出完整 Markdown</button>
+      </div>
+      <div id="panePrd" class="md"></div>
+      <div id="paneTech" class="hidden"></div>
+      <div id="paneTasks" class="hidden"></div>
+    </div>
+    <div class="row">
+      <button class="ghost" onclick="resetAll()">分析新的需求</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let sid = localStorage.getItem("req_sid") || null;
+let state = { ready:false, questions:[], round:0, forced:false, prd_md:null, spec:null, tech:null, tasks:null };
+
+function alertBox(msg, cls) { const a = $("alert"); a.textContent = msg; a.className = "alert " + cls; }
+function clearAlert() { $("alert").className = "alert hidden"; }
+function setView(name) {
+  $("stInput").classList.toggle("hidden", name !== "input");
+  $("stClarify").classList.toggle("hidden", name !== "clarify");
+  $("stGen").classList.toggle("hidden", name !== "gen");
+  $("stResult").classList.toggle("hidden", name !== "result");
+}
+function busy(btn, on, label) {
+  btn.disabled = on;
+  if (on) { btn.dataset.t = btn.textContent; btn.textContent = label || "处理中…"; }
+  else btn.textContent = btn.dataset.t;
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  } : {});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || ("HTTP " + r.status));
+  return data;
+}
+
+// ---------- 极简 markdown 渲染（标题/列表/粗体/表格/引用/行内码） ----------
+function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+}
+function renderMd(md) {
+  const lines = md.split("\n");
+  let html = "", inUl = false, inTable = false;
+  const closeAll = () => { if (inUl) { html += "</ul>"; inUl = false; } if (inTable) { html += "</table>"; inTable = false; } };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (/^\|.*\|$/.test(line)) {
+      const cells = line.slice(1, -1).split("|").map(c => inline(c.trim()));
+      if (/^[-\s|:]+$/.test(line)) continue;
+      if (!inTable) { closeAll(); html += "<table>"; inTable = true; html += "<tr>" + cells.map(c => "<th>" + c + "</th>").join("") + "</tr>"; }
+      else html += "<tr>" + cells.map(c => "<td>" + c + "</td>").join("") + "</tr>";
+      continue;
+    }
+    if (inTable) { html += "</table>"; inTable = false; }
+    if (!line) { if (inUl) { html += "</ul>"; inUl = false; } continue; }
+    const m = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (m) { closeAll(); html += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; }
+    else if (/^[-*]\s+/.test(line)) { if (!inUl) { closeAll(); html += "<ul>"; inUl = true; } html += "<li>" + inline(line.replace(/^[-*]\s+/, "")) + "</li>"; }
+    else if (/^>\s?/.test(line)) { closeAll(); html += "<blockquote>" + inline(line.replace(/^>\s?/, "")) + "</blockquote>"; }
+    else { closeAll(); html += "<p>" + inline(line) + "</p>"; }
+  }
+  closeAll();
+  return html;
+}
+
+// ---------- 评估 ----------
+async function analyze() {
+  const text = $("inputText").value.trim();
+  if (!text) { alertBox("请先粘贴需求内容", "err"); return; }
+  clearAlert();
+  busy($("btnAnalyze"), true, "评估中…");
+  try {
+    const d = await api("/api/analyze", { text });
+    sid = d.session_id; localStorage.setItem("req_sid", sid);
+    applyAssess(d);
+  } catch (e) { alertBox("评估失败：" + e.message, "err"); }
+  busy($("btnAnalyze"), false);
+}
+
+function applyAssess(d) {
+  Object.assign(state, { ready: d.ready, questions: d.questions, round: d.round, forced: !!d.forced });
+  $("summaryBox").textContent = d.summary || "";
+  const zh = { clear: "明确", vague: "模糊", missing: "缺失" };
+  $("dimGrid").innerHTML = Object.entries(d.dims || {}).map(([k, v]) =>
+    `<div class="dim"><b>${esc(k)} <span class="st ${v.status}">${zh[v.status] || v.status}</span></b><p title="${esc(v.evidence || "")}">${esc(v.evidence || "—")}</p></div>`).join("");
+  const isForced = state.forced || (!d.ready && d.questions.length === 0 && d.round >= 2);
+  $("forceBox").classList.toggle("hidden", !isForced);
+  const hasQ = d.questions.length > 0;
+  $("qCard").classList.toggle("hidden", !hasQ);
+  $("goCard").classList.toggle("hidden", hasQ);
+  $("roundHint").textContent = hasQ ? `第 ${d.round + 1} 轮 / 最多 3 轮` : "";
+  $("qList").innerHTML = d.questions.map(q => `
+    <div class="qcard">
+      <div class="q"><span class="qid">${esc(q.qid)}</span>${esc(q.question)}</div>
+      ${q.why ? `<div class="why">为什么问：${esc(q.why)}</div>` : ""}
+      <input id="ans_${esc(q.qid)}" placeholder="客户的回答……">
+      ${q.example ? `<div class="eg">示例：${esc(q.example)}</div>` : ""}
+    </div>`).join("");
+  setView("clarify");
+  window.scrollTo(0, 0);
+}
+
+async function clarify(action) {
+  clearAlert();
+  const answers = {};
+  state.questions.forEach(q => { const el = $("ans_" + q.qid); if (el && el.value.trim()) answers[q.qid] = el.value.trim(); });
+  busy($("btnSubmitAns"), true, "重新评估中…");
+  try {
+    const d = await api("/api/clarify", { session_id: sid, answers, action });
+    applyAssess(d);
+  } catch (e) { alertBox("澄清失败：" + e.message, "err"); }
+  busy($("btnSubmitAns"), false);
+}
+
+// ---------- 分步生成 ----------
+async function startGenerate() {
+  clearAlert();
+  setView("gen");
+  ["stepPrd", "stepTech", "stepTasks"].forEach(id => { const el = $(id); el.className = "step"; });
+  try {
+    $("stepPrd").className = "step doing";
+    const prd = await api("/api/generate/prd", { session_id: sid });
+    state.prd_md = prd.prd_md; state.spec = prd.spec;
+    $("stepPrd").className = "step done";
+
+    $("stepTech").className = "step doing";
+    state.tech = (await api("/api/generate/tech", { session_id: sid })).tech;
+    $("stepTech").className = "step done";
+
+    $("stepTasks").className = "step doing";
+    state.tasks = (await api("/api/generate/tasks", { session_id: sid })).tasks;
+    $("stepTasks").className = "step done";
+
+    renderResult();
+    setView("result");
+  } catch (e) {
+    const doing = ["stepPrd", "stepTech", "stepTasks"].find(id => $(id).classList.contains("doing"));
+    if (doing) $(doing).className = "step fail";
+    alertBox("生成失败：" + e.message + "（可在结果页重试单段）", "err");
+    // 已有部分则直接进结果页
+    if (state.prd_md) { renderResult(); setView("result"); }
+    else setView("clarify");
+  }
+}
+
+async function regen(part) {
+  clearAlert();
+  const map = { prd: "stepPrd", tech: "stepTech", tasks: "stepTasks" };
+  const el = $(map[part]); el.className = "step doing";
+  // 回到进度页视觉但保留结果上下文：直接在按钮上体现即可
+  setView("gen"); $(map[part]).className = "step doing";
+  try {
+    if (part === "prd") {
+      // 强制重生成：会话里置空（用 hack——直接调用，后端幂等只在已有结果时跳过）
+      await fetch("/api/regen/" + part, { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ session_id: sid }) })
+        .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.detail || r.status); return d; }))
+        .then(d => { state.prd_md = d.prd_md; state.spec = d.spec; state.tech = null; state.tasks = null; });
+      $("stepTech").className = "step"; $("stepTasks").className = "step";
+    } else if (part === "tech") {
+      const d = await api("/api/regen/" + part, { session_id: sid });
+      state.tech = d.tech; state.tasks = null; $("stepTasks").className = "step";
+    } else {
+      state.tasks = (await api("/api/regen/" + part, { session_id: sid })).tasks;
+    }
+    el.className = "step done";
+    renderResult(); setView("result");
+  } catch (e) {
+    el.className = "step fail";
+    alertBox("重生成失败：" + e.message, "err");
+    if (state.prd_md) { renderResult(); setView("result"); }
+  }
+}
+
+// ---------- 结果渲染 ----------
+function renderResult() {
+  $("panePrd").innerHTML = renderMd(state.prd_md || "（未生成）");
+  $("paneTech").innerHTML = (state.tech ? state.tech.layers : []).map(l => `
+    <div class="techcard">
+      <div>${esc(l.layer)}</div>
+      <div class="rec">${esc(l.recommendation)}</div>
+      <div class="rsn">${esc(l.reason || "")}</div>
+      ${l.alternatives && l.alternatives.length ? `<div class="alt">备选：${esc(l.alternatives.join(" / "))}</div>` : ""}
+    </div>`).join("") || "（未生成）";
+  if (state.tasks && state.tasks.length) {
+    $("paneTasks").innerHTML = `<table class="tasks"><tr><th>编号</th><th>任务</th><th>模块</th><th>覆盖</th><th>依赖</th><th>优先级</th><th>验收标准</th></tr>` +
+      state.tasks.map(t => `<tr>
+        <td class="tid">${esc(t.tid)}</td><td><b>${esc(t.name)}</b><br><span style="color:var(--muted);font-size:12px">${esc(t.desc || "")}</span></td>
+        <td>${esc(t.module || "")}</td><td>${esc((t.covers || []).join("、")) || "—"}</td>
+        <td class="tid">${esc((t.depends_on || []).join("、")) || "—"}</td>
+        <td><span class="prio ${esc(t.priority)}">${esc(t.priority)}</span></td>
+        <td>${esc((t.acceptance || []).map(a => "· " + a).join("<br>"))}</td>
+      </tr>`).join("") + "</table>";
+  } else $("paneTasks").innerHTML = "（未生成）";
+}
+
+function showTab(name) {
+  ["prd", "tech", "tasks"].forEach(p => {
+    $("pane" + p.charAt(0).toUpperCase() + p.slice(1)).classList.toggle("hidden", p !== name);
+    $("tab" + p.charAt(0).toUpperCase() + p.slice(1)).classList.toggle("active", p === name);
+  });
+}
+
+async function exportMd() {
+  const r = await fetch(`/api/export/${sid}?part=all`);
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alertBox("导出失败：" + (d.detail || r.status), "err"); return; }
+  const blob = await r.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "需求分析报告.md";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function resetAll() {
+  sid = null; localStorage.removeItem("req_sid");
+  state = { ready: false, questions: [], round: 0, forced: false, prd_md: null, spec: null, tech: null, tasks: null };
+  $("inputText").value = "";
+  clearAlert(); setView("input");
+}
+
+// ---------- 刷新恢复 ----------
+(async function restore() {
+  if (!sid) return;
+  try {
+    const d = await api(`/api/session/${sid}`);
+    $("inputText").value = d.raw_text || "";
+    if (d.tasks && d.tech && d.prd_md) {
+      Object.assign(state, { prd_md: d.prd_md, spec: d.spec, tech: d.tech, tasks: d.tasks });
+      renderResult(); setView("result");
+    } else if (d.summary || d.questions.length) {
+      applyAssess(d);
+    } else setView("input");
+  } catch (e) {
+    sid = null; localStorage.removeItem("req_sid");
+  }
+})();
+</script>
+</body>
+</html>
