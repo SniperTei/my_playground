@@ -202,6 +202,29 @@ def validate_tech(out: dict) -> tuple[dict, list[str]]:
 
 # ---------- [C4] 任务拆解 ----------
 
+def _topo_sort(tasks: list[dict]) -> list[dict]:
+    """稳定拓扑排序：被依赖者在前，同层保持原相对顺序；循环依赖部分原样垫底。
+
+    排序后按新顺序重编号 T1..Tn，并同步改写 depends_on。
+    """
+    placed: set[str] = set()
+    ordered: list[dict] = []
+    remaining = list(tasks)
+    while remaining:
+        ready = [t for t in remaining if all(d in placed for d in t["depends_on"])]
+        if not ready:  # 剩余互相成环，原样接尾
+            ordered.extend(remaining)
+            break
+        ordered.extend(ready)
+        placed.update(t["tid"] for t in ready)
+        remaining = [t for t in remaining if t not in ready]
+
+    old2new = {t["tid"]: f"T{i}" for i, t in enumerate(ordered, 1)}
+    for i, t in enumerate(ordered, 1):
+        t["tid"] = f"T{i}"
+        t["depends_on"] = [old2new[d] for d in t["depends_on"]]
+    return ordered
+
 def validate_tasks(out: dict, spec: dict) -> tuple[dict, list[str]]:
     errors: list[str] = []
     feats = spec.get("features", [])
@@ -215,7 +238,6 @@ def validate_tasks(out: dict, spec: dict) -> tuple[dict, list[str]]:
         raw_tasks = []
 
     tasks: list[dict] = []
-    tids: set[str] = set()
     for i, t in enumerate(raw_tasks, 1):
         if not isinstance(t, dict):
             errors.append(f"tasks[{i}] 不是对象")
@@ -225,7 +247,6 @@ def validate_tasks(out: dict, spec: dict) -> tuple[dict, list[str]]:
             errors.append(f"tasks[{i}].name 缺失")
             continue
         tid = f"T{i}"
-        tids.add(tid)
 
         covers = _ensure_str_list(t.get("covers"))
         bad_covers = [c for c in covers if c not in valid_fids]
@@ -234,29 +255,42 @@ def validate_tasks(out: dict, spec: dict) -> tuple[dict, list[str]]:
                           f"合法编号：{sorted(valid_fids)}")
         covers = [c for c in covers if c in valid_fids]
 
-        deps = _ensure_str_list(t.get("depends_on"))
-        bad_deps = [d for d in deps if d not in tids]
-        # depends_on 允许引用后面才出现的任务吗？不允许——只认已见 tid，
-        # 但 LLM 常把依赖放最后统一列，先收集、第二轮统一校验
         tasks.append({
             "tid": tid,
             "name": name,
             "module": str(t.get("module") or "").strip()[:100],
             "desc": str(t.get("desc") or "").strip()[:500],
             "covers": covers,
-            "depends_on": deps,
+            "depends_on": _ensure_str_list(t.get("depends_on")),
             "acceptance": _ensure_str_list(t.get("acceptance")),
             "priority": str(t.get("priority") or "").strip().upper() or "P1",
         })
 
-    # 依赖只能指向前面的任务（保证拓扑可执行），否则报错并剔除
+    # 依赖解析：LLM 常写任务名而非编号（甚至前向引用）——机械修正归 Python，不浪费修复轮
+    all_tids = {t["tid"] for t in tasks}
+    name2tid = {}
     for t in tasks:
-        my_n = int(t["tid"][1:])
-        bad = [d for d in t["depends_on"] if d not in tids or int(d[1:]) >= my_n]
-        if bad:
-            errors.append(f"任务 {t['tid']}「{t['name']}」引用了不存在的或排在其后的任务编号 {bad}，"
-                          f"请调整顺序使被依赖者在前")
-        t["depends_on"] = [d for d in t["depends_on"] if d in tids and int(d[1:]) < my_n]
+        name2tid.setdefault(t["name"], t["tid"])
+    unresolved_all: list[str] = []
+    for t in tasks:
+        resolved: list[str] = []
+        for d in t["depends_on"]:
+            if d in all_tids:
+                resolved.append(d)
+            elif d in name2tid:
+                resolved.append(name2tid[d])
+            else:
+                unresolved_all.append(f"{t['tid']}「{t['name']}」→ {d!r}")
+        # 去重且去掉自依赖
+        t["depends_on"] = [d for d in dict.fromkeys(resolved) if d != t["tid"]]
+
+    # 拓扑排序（稳定：同层保持原相对顺序）+ 依新顺序重编号，被依赖者保证在前
+    tasks = _topo_sort(tasks)
+
+    if unresolved_all:
+        mapping = "；".join(f"{t['tid']}={t['name']}" for t in tasks)
+        errors.append(f"depends_on 里这些引用既不是任务编号也不是任务名，已剔除："
+                      f"{'、'.join(unresolved_all)}。任务编号对照：{mapping}")
 
     # P0/P1 功能必须被覆盖（基建任务 covers=[] 豁免）
     covered: set[str] = set()

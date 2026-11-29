@@ -106,7 +106,8 @@ def test_tasks_uncovered_p0_is_error():
     assert any("没有被任何任务覆盖" in e for e in errors)
 
 
-def test_tasks_forward_dependency_rejected():
+def test_tasks_forward_dependency_autofixed_by_topo():
+    """前向依赖不再报错：拓扑排序自动把被依赖者挪到前面并重编号。"""
     out = {"tasks": [
         {"name": "后做的", "covers": ["F1"], "depends_on": ["T2"],
          "desc": "", "module": "", "acceptance": [], "priority": "P0"},
@@ -114,8 +115,49 @@ def test_tasks_forward_dependency_rejected():
          "desc": "", "module": "", "acceptance": [], "priority": "P0"},
     ]}
     cleaned, errors = schemas.validate_tasks(out, _spec())
+    assert errors == []
+    ts = cleaned["tasks"]
+    assert [t["tid"] for t in ts] == ["T1", "T2"]
+    assert ts[0]["name"] == "先做的"
+    assert ts[1]["name"] == "后做的" and ts[1]["depends_on"] == ["T1"]
+
+
+def test_tasks_dep_by_name_resolved():
+    """LLM 用任务名代替编号 → 自动解析成对应 tid。"""
+    out = {"tasks": [
+        {"name": "工程初始化", "covers": [], "depends_on": [], "module": "",
+         "desc": "", "acceptance": [], "priority": "P0"},
+        {"name": "实现F1", "covers": ["F1"], "depends_on": ["工程初始化"],
+         "desc": "", "module": "", "acceptance": [], "priority": "P0"},
+        {"name": "依赖两层", "covers": ["F1"], "depends_on": ["实现F1", "T1"],
+         "desc": "", "module": "", "acceptance": [], "priority": "P1"},
+    ]}
+    cleaned, errors = schemas.validate_tasks(out, _spec())
+    assert errors == []
+    assert cleaned["tasks"][1]["depends_on"] == ["T1"]
+    assert cleaned["tasks"][2]["depends_on"] == ["T2", "T1"]  # 重编号后映射正确
+
+
+def test_tasks_unresolvable_dep_error_with_mapping():
+    out = {"tasks": [
+        {"name": "实现F1", "covers": ["F1"], "depends_on": ["不存在的任务"],
+         "desc": "", "module": "", "acceptance": [], "priority": "P0"},
+    ]}
+    cleaned, errors = schemas.validate_tasks(out, _spec())
     assert cleaned["tasks"][0]["depends_on"] == []
-    assert any("排在其后" in e for e in errors)
+    assert any("已剔除" in e and "对照" in e for e in errors)
+
+
+def test_tasks_cycle_falls_back_in_place():
+    out = {"tasks": [
+        {"name": "a", "covers": [], "depends_on": ["T2"], "module": "",
+         "desc": "", "acceptance": [], "priority": "P1"},
+        {"name": "b", "covers": ["F1"], "depends_on": ["T1"], "module": "",
+         "desc": "", "acceptance": [], "priority": "P1"},
+    ]}
+    cleaned, _errors = schemas.validate_tasks(out, _spec())
+    # 环不炸：保持原相对顺序垫底
+    assert [t["name"] for t in cleaned["tasks"]] == ["a", "b"]
 
 
 def test_tasks_happy_path():

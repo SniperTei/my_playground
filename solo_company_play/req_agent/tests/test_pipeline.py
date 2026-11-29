@@ -148,6 +148,23 @@ def test_generate_tasks_exhausted():
         pipeline.generate_tasks(llm, GOOD_SPEC, GOOD_TECH)
 
 
+def test_generate_tasks_deps_by_name_no_repair_needed():
+    """真实故障形态：LLM 依赖写任务名 → Python 解析，一轮通过，不烧修复轮。"""
+    by_name = {"tasks": [
+        {"name": "工程初始化", "covers": [], "depends_on": [], "module": "基建",
+         "desc": "", "acceptance": ["可运行"], "priority": "P0"},
+        {"name": "客户列表", "covers": ["F1"], "depends_on": ["工程初始化"], "module": "客户",
+         "desc": "", "acceptance": ["增删改查可用"], "priority": "P0"},
+        {"name": "跟进提醒", "covers": ["F2"], "depends_on": ["客户列表"], "module": "提醒",
+         "desc": "", "acceptance": ["到期出提醒"], "priority": "P1"},
+    ]}
+    llm = MockLLM(json_queue=[by_name])
+    tasks = pipeline.generate_tasks(llm, GOOD_SPEC, GOOD_TECH)
+    assert [t["tid"] for t in tasks] == ["T1", "T2", "T3"]
+    assert tasks[1]["depends_on"] == ["T1"] and tasks[2]["depends_on"] == ["T2"]
+    assert len(llm.calls) == 1  # 没有修复轮
+
+
 # ---------- build_docs_md ----------
 
 def _clean(obj):
