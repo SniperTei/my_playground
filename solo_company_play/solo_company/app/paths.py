@@ -21,9 +21,6 @@ REPORTS_DIR = DATA_DIR / "reports"
 DB_PATH = DATA_DIR / "solo_company.db"
 STATIC_DIR = PROJECT_DIR / "static"
 
-CONTEXT_MD = CONTAINER_DIR / "context.md"
-PRODUCTS_MD = PROJECT_DIR / "products.md"
-
 
 def load_env() -> None:
     """逐级向上找 .env（容器根优先），幂等。"""

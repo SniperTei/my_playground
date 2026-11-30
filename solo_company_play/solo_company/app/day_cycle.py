@@ -38,6 +38,7 @@ def create_day(conn, agenda: str) -> int:
         (day, agenda),
     )
     conn.commit()
+    context.snapshot_background(conn, day)  # 开日定格背景，当天内改背景不影响此日
     return day
 
 
@@ -68,6 +69,32 @@ def _set_status(conn, day: int, status: str) -> None:
 # ---------------------------------------------------------------- 讨论
 
 
+def first_speaker_selector(first_speaker: str | None, inner=None):
+    """@ 点名：被点名的 Agent 强制打第一棒，之后回落到 inner / LLM selector。
+
+    selector_func 返回 None 时 AutoGen 会回落到默认的 LLM 选人。
+    """
+    def selector(messages):
+        if first_speaker:
+            spoken = any(getattr(m, "source", "") in prompts.AGENT_NAMES for m in messages)
+            if not spoken:
+                return first_speaker
+        return inner(messages) if inner else None
+
+    return selector
+
+
+def parse_mentions(text: str) -> list[str]:
+    """从老板输入中提取 @ 点名的角色（按出现顺序，仅限合法角色名）。"""
+    import re
+
+    names = []
+    for name in re.findall(r"@([A-Za-z_]+)", text or ""):
+        if name in prompts.AGENT_NAMES and name not in names:
+            names.append(name)
+    return names
+
+
 async def run_discussion(
     conn,
     day: int,
@@ -77,6 +104,7 @@ async def run_discussion(
     selector_func=None,
     user_feedback: str = "",
     resume_transcript: str = "",
+    first_speaker: str | None = None,
 ) -> dict[str, Any]:
     """跑一轮讨论：流式消费 run_stream，逐条写库 + 推 sink。
 
@@ -110,7 +138,9 @@ async def run_discussion(
         (day, round_no),
     ).fetchone()["s"]
 
-    team = build_team(client, selector_func=selector_func)
+    team = build_team(
+        client, selector_func=first_speaker_selector(first_speaker, selector_func)
+    )
     stop_reason = ""
     try:
         async for event in team.run_stream(task=task):

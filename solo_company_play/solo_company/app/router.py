@@ -16,7 +16,6 @@ from . import day_cycle
 from .budget import BudgetGuard
 from .db import get_meta
 from .llm import get_model_client
-from .paths import CONTAINER_DIR
 
 router = APIRouter(prefix="/api")
 
@@ -88,6 +87,45 @@ async def get_day(day: int, request: Request) -> dict:
     return drow
 
 
+@router.get("/agents")
+async def list_agents() -> dict:
+    from .prompts import AGENT_NAMES
+
+    return {"agents": list(AGENT_NAMES)}
+
+
+BACKGROUND_KEYS = ("company_goal", "founder_profile", "products_material")
+
+
+@router.get("/background")
+async def get_background(request: Request, day: int | None = None) -> dict:
+    from . import context
+
+    conn = request.app.state.conn
+    src = context.day_background(conn, day) if day else {
+        "company_goal": context.company_goal(conn),
+        "founder_profile": context.founder_profile(conn),
+        "products_material": context.products_material(conn),
+    }
+    return src
+
+
+@router.put("/background")
+async def put_background(request: Request) -> dict:
+    from .db import set_meta
+
+    body = await request.json()
+    conn = request.app.state.conn
+    for key in BACKGROUND_KEYS:
+        if key in body:
+            text = str(body[key] or "").strip()
+            if not text:
+                set_meta(conn, key, "")  # 清空 = 回落到文件默认
+            else:
+                set_meta(conn, key, text)
+    return await get_background(request)
+
+
 @router.get("/days/{day}/messages")
 async def list_messages(day: int, request: Request) -> list[dict]:
     if day_cycle.get_day(request.app.state.conn, day) is None:
@@ -127,6 +165,8 @@ async def start_day(day: int, request: Request) -> dict:
         pass
     feedback = (body.get("feedback") or "").strip()
     resume = (body.get("resume") or "").strip()
+    mentions = day_cycle.parse_mentions(feedback)
+    first_speaker = mentions[0] if mentions else None
 
     # 全局 token 接续（跨日熔断口径）
     guard = BudgetGuard()
@@ -144,6 +184,7 @@ async def start_day(day: int, request: Request) -> dict:
                 selector_func=getattr(request.app.state, "selector_func", None),
                 user_feedback=feedback,
                 resume_transcript=resume,
+                first_speaker=first_speaker,
             )
         except Exception as e:
             await sink({"event": "error", "day": day, "message": str(e)})
@@ -272,7 +313,9 @@ async def company(request: Request) -> dict:
             "prompt": int(get_meta(conn, "total_tokens_prompt", "0")),
             "completion": int(get_meta(conn, "total_tokens_completion", "0")),
         },
-        "founder_profile": (CONTAINER_DIR / "context.md").exists(),
+        "background_filled": bool(
+            get_meta(conn, "founder_profile", "") or get_meta(conn, "products_material", "")
+        ),
     }
 
 

@@ -189,3 +189,25 @@ def test_mark_stalled_on_startup(tmp_db):
     tmp_db.commit()
     assert day_cycle.mark_stalled(tmp_db) == 1
     assert day_cycle.get_day(tmp_db, day)["status"] == "stalled"
+
+
+def test_parse_mentions():
+    assert day_cycle.parse_mentions("@ceo 你怎么看？@cto 也说下") == ["ceo", "cto"]
+    assert day_cycle.parse_mentions("@增长 表态") == []          # 不存在的角色忽略
+    assert day_cycle.parse_mentions("没有点名") == []
+    assert day_cycle.parse_mentions("@ceo@ceo 重复") == ["ceo"]
+
+
+async def test_first_speaker_mention(tmp_db):
+    """@ 点名：被点名的 Agent 必须第一个发言。"""
+    client = get_replay_client([PLAIN_TEXT, DECISION_TEXT])
+    day = day_cycle.create_day(tmp_db, "议题")
+    mentions = day_cycle.parse_mentions("@cto 请你先给可行性判断")
+    await day_cycle.run_discussion(
+        tmp_db, day, client, BudgetGuard(),
+        selector_func=rotation_selector(["pm", "cto"]),
+        user_feedback="@cto 请你先给可行性判断",
+        first_speaker=mentions[0],
+    )
+    msgs = day_cycle.get_messages(tmp_db, day)
+    assert msgs[0]["speaker"] == "cto"

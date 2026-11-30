@@ -86,6 +86,15 @@ button.small { padding: 4px 10px; font-size: 12px; }
   border-radius: 8px; padding: 8px 10px; font: inherit; min-height: 60px; resize: vertical;
 }
 .composer .actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+.composer { position: relative; }
+.mention-popup {
+  position: absolute; bottom: 100%; left: 22px; margin-bottom: 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  padding: 4px; display: none; z-index: 20; box-shadow: 0 -4px 16px rgba(0,0,0,.4);
+}
+.mention-popup.show { display: block; }
+.mention-popup .mp-item { padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.mention-popup .mp-item:hover, .mention-popup .mp-item.sel { background: var(--panel2); color: var(--accent); }
 
 /* ---------- 侧栏 ---------- */
 .sidebar { width: 280px; border-left: 1px solid var(--border); background: var(--panel);
@@ -94,6 +103,17 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .side-card .kv { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
 .side-card .kv span:first-child { color: var(--dim); }
 #agenda-text { font-size: 12px; line-height: 1.5; }
+.side-dec { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
+.side-dec.pending { border-color: rgba(217,164,65,.55); background: rgba(217,164,65,.06); }
+.side-dec.confirmed, .side-dec.executed { border-color: rgba(76,175,125,.45); }
+.side-dec.rejected { opacity: .6; }
+.side-dec .act { font-weight: 600; color: var(--accent); }
+.side-dec .pill { font-size: 10px; padding: 0 7px; border-radius: 9px; background: var(--panel2); color: var(--dim); margin-left: 5px; }
+.side-dec .sd-params { color: var(--dim); word-break: break-all; margin: 2px 0; }
+.side-dec .sd-actions { display: flex; gap: 6px; margin-top: 6px; }
+.side-dec .sd-actions button { padding: 2px 9px; font-size: 11px; }
+#sidebar-decisions-card.flash { animation: flash-border 1.2s ease; }
+@keyframes flash-border { 0%,60% { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(217,164,65,.3); } }
 
 /* ---------- 弹层 ---------- */
 .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 50; }
@@ -128,6 +148,7 @@ input[type=text], textarea {
   <span class="stat-chip">净利 <b id="st-net">–</b></span>
   <span class="stat-chip">token <b id="st-tokens">–</b></span>
   <span class="sep"></span>
+  <button class="ghost small" onclick="openBackground()">背景</button>
   <button class="ghost small" onclick="openLedger()">账本</button>
   <button class="ghost small" onclick="openReport()">日报</button>
 </div>
@@ -138,6 +159,7 @@ input[type=text], textarea {
     <div id="stream"><div class="empty">选择或创建一个营业日开始</div></div>
     <div class="error-banner" id="error-banner"></div>
     <div class="composer" id="composer" style="display:none">
+      <div class="mention-popup" id="mention-popup"></div>
       <div class="hint" id="composer-hint"></div>
       <textarea id="composer-input" placeholder="输入内容…"></textarea>
       <div class="actions" id="composer-actions"></div>
@@ -165,9 +187,9 @@ input[type=text], textarea {
         <button id="btn-close" class="ghost" disabled>结算收日</button>
       </div>
     </div>
-    <div class="side-card">
-      <h3>决策待处理 <span id="pending-count" class="small"></span></h3>
-      <div id="pending-summary" class="small">–</div>
+    <div class="side-card" id="sidebar-decisions-card">
+      <h3>决策 <span id="pending-count" class="small"></span></h3>
+      <div id="sidebar-decisions"><div class="small" style="color:var(--dim)">暂无决策</div></div>
     </div>
   </div>
 </div>
@@ -202,6 +224,31 @@ input[type=text], textarea {
   </div>
 </div>
 
+<!-- 背景编辑弹层 -->
+<div class="modal-bg" id="background-modal">
+  <div class="modal" style="width:720px">
+    <h3>老板背景 <span class="small">—— 这些内容会注入每轮讨论，Agent 只知道你在这里交代的东西</span></h3>
+    <div class="body" style="display:flex; flex-direction:column; gap:12px">
+      <div>
+        <div class="small" style="margin-bottom:4px">公司目标</div>
+        <textarea id="bg-goal" style="min-height:48px" placeholder="例如：月入 100 元，验证商业模式跑通"></textarea>
+      </div>
+      <div>
+        <div class="small" style="margin-bottom:4px">创始人画像（技能 / 时间 / 预算 / 约束 / 偏好）</div>
+        <textarea id="bg-profile" style="min-height:160px" placeholder="你希望 Agent 知道的关于你的一切"></textarea>
+      </div>
+      <div>
+        <div class="small" style="margin-bottom:4px">产品材料（现有产品 / 项目现状）</div>
+        <textarea id="bg-products" style="min-height:160px" placeholder="你希望 Agent 讨论时参照的产品信息"></textarea>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="ghost" onclick="hideModal('background-modal')">取消</button>
+      <button onclick="saveBackground()">保存</button>
+    </div>
+  </div>
+</div>
+
 <!-- 编辑决策弹层 -->
 <div class="modal-bg" id="edit-modal">
   <div class="modal">
@@ -216,7 +263,7 @@ input[type=text], textarea {
 
 <script>
 const $ = (s) => document.querySelector(s);
-const state = { day: null, days: [], decisions: [], es: null, editing: null };
+const state = { day: null, days: [], decisions: [], es: null, editing: null, agents: [], mention: null };
 
 // ---------- api ----------
 async function api(path, opts) {
@@ -299,10 +346,33 @@ async function loadDay() {
 
 function updateSidebar() {
   const pending = state.decisions.filter(x => x.status === 'pending');
-  $('#pending-count').textContent = pending.length ? `（${pending.length}）` : '';
-  $('#pending-summary').textContent = pending.length
-    ? pending.map(d => `#${d.id} ${d.action}`).join(' / ')
-    : '暂无待处理决策';
+  $('#pending-count').textContent = pending.length ? `（待处理 ${pending.length}）` : '';
+  const box = $('#sidebar-decisions');
+  box.innerHTML = state.decisions.length ? '' :
+    '<div class="small" style="color:var(--dim)">暂无决策</div>';
+  for (const d of state.decisions) {
+    const div = document.createElement('div');
+    div.className = 'side-dec ' + d.status;
+    const params = typeof d.params === 'string' ? d.params : JSON.stringify(d.params);
+    div.innerHTML = `
+      <div><span class="act">${esc(d.action)}</span><span class="pill">${d.status}</span></div>
+      <div class="sd-params">${esc(params).slice(0, 120)}${params.length > 120 ? '…' : ''}</div>
+      ${d.status === 'pending' ? `
+        <div class="sd-actions">
+          <button onclick="triage(${d.id}, 'confirm')">确认</button>
+          <button class="ghost" onclick="openEdit(${d.id})">编辑</button>
+          <button class="danger" onclick="triage(${d.id}, 'reject')">否决</button>
+        </div>` : ''}
+    `;
+    box.appendChild(div);
+  }
+}
+
+function flashSidebarDecisions() {
+  const card = $('#sidebar-decisions-card');
+  card.classList.remove('flash');
+  void card.offsetWidth;  // 重置动画
+  card.classList.add('flash');
 }
 
 // ---------- 会议流 ----------
@@ -408,7 +478,7 @@ function renderComposer(d) {
     box.style.display = 'none';
   } else if (d.status === 'awaiting_confirm' || d.status === 'closable') {
     box.style.display = 'block';
-    hint.textContent = '决策待你处理（可逐条确认/否决）。如有不满意，写反馈重开一轮（≤3 轮）：';
+    hint.textContent = '决策待你处理（可逐条确认/否决）。写反馈重开一轮（≤3 轮），输入 @ 可点名某位先发言：';
     input.value = input.dataset.mode === 'feedback' ? input.value : '';
     input.dataset.mode = 'feedback';
     input.placeholder = '对决策的补充要求，例如：价格太高了，重新讨论';
@@ -467,7 +537,10 @@ function subscribe() {
     el.appendChild(renderMsg(m));
     el.scrollTop = el.scrollHeight;
   });
-  es.addEventListener('decision', async () => { await refreshDecisionsInStream(); });
+  es.addEventListener('decision', async () => {
+    await refreshDecisionsInStream();
+    flashSidebarDecisions();
+  });
   es.addEventListener('done', async () => {
     stopStream();
     await Promise.all([loadDay(), loadDays(), loadCompany()]);
@@ -484,6 +557,29 @@ function subscribe() {
   });
 }
 function stopStream() { if (state.es) { state.es.close(); state.es = null; } }
+
+// ---------- 背景 ----------
+async function openBackground() {
+  const bg = await api('/background');
+  $('#bg-goal').value = bg.company_goal;
+  $('#bg-profile').value = bg.founder_profile;
+  $('#bg-products').value = bg.products_material;
+  $('#background-modal').classList.add('show');
+}
+
+async function saveBackground() {
+  try {
+    await api('/background', {
+      method: 'PUT',
+      body: JSON.stringify({
+        company_goal: $('#bg-goal').value,
+        founder_profile: $('#bg-profile').value,
+        products_material: $('#bg-products').value,
+      }),
+    });
+    hideModal('background-modal');
+  } catch (e) { alert(e.message); }
+}
 
 // ---------- 报表 / 账本 ----------
 async function openReport() {
@@ -504,6 +600,57 @@ async function openLedger() {
     <table><thead><tr><th>日</th><th>摘要</th><th class="num">ref_id</th></tr></thead><tbody>${rows || '<tr><td colspan=3>暂无流水</td></tr>'}</tbody></table>`;
   $('#ledger-modal').classList.add('show');
 }
+
+// ---------- @ 点名 ----------
+async function loadAgents() {
+  try { state.agents = (await api('/agents')).agents; } catch (e) { state.agents = []; }
+}
+
+function mentionCandidates(text) {
+  // 光标前的 @ 前缀，如 "...@c" → "c"
+  const m = /@([A-Za-z_]*)$/.exec(text);
+  if (!m) return null;
+  const q = m[1].toLowerCase();
+  const hits = state.agents.filter(a => a.toLowerCase().startsWith(q));
+  return hits.length ? hits : (q === '' ? state.agents : null);
+}
+
+function showMentionPopup(candidates) {
+  const pop = $('#mention-popup');
+  if (!candidates) { pop.classList.remove('show'); state.mention = null; return; }
+  pop.innerHTML = candidates.map(a =>
+    `<div class="mp-item" data-name="${a}">@${a}</div>`).join('');
+  pop.querySelectorAll('.mp-item').forEach(el =>
+    el.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      insertMention(el.dataset.name);
+    }));
+  pop.classList.add('show');
+  state.mention = candidates;
+}
+
+function insertMention(name) {
+  const input = $('#composer-input');
+  const pos = input.selectionStart;
+  const before = input.value.slice(0, pos).replace(/@[A-Za-z_]*$/, `@${name} `);
+  input.value = before + input.value.slice(pos);
+  const newPos = before.length;
+  input.focus();
+  input.setSelectionRange(newPos, newPos);
+  showMentionPopup(null);
+}
+
+$('#composer-input').addEventListener('input', (e) => {
+  const upto = e.target.value.slice(0, e.target.selectionStart);
+  showMentionPopup(mentionCandidates(upto));
+});
+$('#composer-input').addEventListener('blur', () => setTimeout(() => showMentionPopup(null), 150));
+$('#composer-input').addEventListener('keydown', (e) => {
+  if (state.mention) {
+    const items = $('#mention-popup').querySelectorAll('.mp-item');
+    if (e.key === 'Escape') { showMentionPopup(null); e.stopPropagation(); }
+  }
+});
 
 // ---------- 主操作 ----------
 $('#btn-new-day').addEventListener('click', () => { $('#new-agenda').value = ''; $('#newday-modal').classList.add('show'); });
@@ -544,7 +691,7 @@ document.querySelectorAll('.modal-bg').forEach(m =>
   m.addEventListener('click', (e) => { if (e.target === m) m.classList.remove('show'); }));
 
 // ---------- boot ----------
-loadCompany(); loadDays();
+loadCompany(); loadDays(); loadAgents();
 setInterval(() => { loadCompany(); if (!state.es) loadDays(); }, 5000);
 </script>
 </body>

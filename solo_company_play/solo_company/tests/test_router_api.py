@@ -147,6 +147,64 @@ async def test_sse_replay_after_completion(app_client):
     assert events[-1]["status"] == "awaiting_confirm"
 
 
+async def test_background_roundtrip_and_injection(app_client):
+    """背景可编辑，且编辑后的内容会注入到讨论 task。"""
+    app, client = app_client
+
+    bg = (await client.get("/api/background")).json()
+    assert {"company_goal", "founder_profile", "products_material"} <= set(bg)
+
+    resp = await client.put("/api/background", json={
+        "company_goal": "先赚到 1 元",
+        "founder_profile": "测试画像：只交代这些",
+    })
+    assert resp.status_code == 200
+    assert resp.json()["company_goal"] == "先赚到 1 元"
+
+    # 注入验证：task 使用 DB 里的新背景
+    from app import context
+
+    task = context.build_day_task(app.state.conn, 1, "随便讨论点什么")
+    assert "先赚到 1 元" in task
+    assert "测试画像：只交代这些" in task
+
+    # 清空 = 真的什么都不注入（无文件兜底）
+    await client.put("/api/background", json={
+        "founder_profile": "", "products_material": "", "company_goal": "",
+    })
+    bg2 = (await client.get("/api/background")).json()
+    assert bg2["founder_profile"] == ""
+    task2 = context.build_day_task(app.state.conn, 1, "随便讨论点什么")
+    assert "创始人画像" not in task2
+    assert "产品组合现状" not in task2
+    assert "公司目标" not in task2
+    assert "随便讨论点什么" in task2  # 议程仍在
+
+
+async def test_background_snapshot_per_day(app_client):
+    """开日定格背景：当天内改背景不影响此日，下日生效。"""
+    from app import context, day_cycle
+
+    app, client = app_client
+    await client.put("/api/background", json={"company_goal": "背景 v1"})
+
+    day1 = day_cycle.create_day(app.state.conn, "议题一")
+
+    # 开日后改背景
+    await client.put("/api/background", json={"company_goal": "背景 v2"})
+
+    task1 = context.build_day_task(app.state.conn, day1, "x")
+    assert "背景 v1" in task1          # 当天仍用快照
+    assert "背景 v2" not in task1
+
+    # 当天 GET ?day= 返回快照；不带参数返回当前值
+    assert (await client.get(f"/api/background?day={day1}")).json()["company_goal"] == "背景 v1"
+    assert (await client.get("/api/background")).json()["company_goal"] == "背景 v2"
+
+    day2 = day_cycle.create_day(app.state.conn, "议题二")
+    assert "背景 v2" in context.build_day_task(app.state.conn, day2, "x")
+
+
 async def test_decision_validation_and_errors(app_client):
     app, client = app_client
     day = (await client.post("/api/days", json={"agenda": "x"})).json()["day"]

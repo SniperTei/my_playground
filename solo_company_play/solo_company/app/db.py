@@ -58,6 +58,13 @@ CREATE TABLE IF NOT EXISTS company_meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS day_background (
+    day INTEGER PRIMARY KEY REFERENCES business_days(day),
+    company_goal TEXT NOT NULL DEFAULT '',
+    founder_profile TEXT NOT NULL DEFAULT '',
+    products_material TEXT NOT NULL DEFAULT '',
+    snapshotted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 
