@@ -1,0 +1,32 @@
+[project]
+name = "solo-company"
+version = "0.1.0"
+description = "solo_company v2 — AutoGen 多 Agent 自由对话模拟经营系统"
+requires-python = ">=3.11"
+dependencies = [
+    "autogen-agentchat>=0.4",
+    "autogen-ext[openai]>=0.4",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "openai>=1.55",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.27",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
