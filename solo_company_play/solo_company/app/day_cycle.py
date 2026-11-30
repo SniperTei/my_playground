@@ -98,7 +98,8 @@ def parse_mentions(text: str) -> list[str]:
 async def run_discussion(
     conn,
     day: int,
-    client,
+    agent_clients: dict,
+    shared_client,
     guard: BudgetGuard,
     sink: Sink | None = None,
     selector_func=None,
@@ -139,7 +140,8 @@ async def run_discussion(
     ).fetchone()["s"]
 
     team = build_team(
-        client, selector_func=first_speaker_selector(first_speaker, selector_func)
+        agent_clients, shared_client,
+        selector_func=first_speaker_selector(first_speaker, selector_func),
     )
     stop_reason = ""
     try:
@@ -179,7 +181,7 @@ async def run_discussion(
         "SELECT content FROM messages WHERE day=? AND round=? ORDER BY seq", (day, round_no)
     ).fetchall()
     transcript = "\n\n".join(f"[{i + 1}] {m['content']}" for i, m in enumerate(msgs))
-    valid, errors = await decision_mod.extract_decisions(client, transcript)
+    valid, errors = await decision_mod.extract_decisions(shared_client, transcript)
 
     for v in valid:
         conn.execute(

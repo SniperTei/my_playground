@@ -33,6 +33,7 @@ async def app_client(tmp_path, monkeypatch):
     from app import paths as app_paths
 
     monkeypatch.setattr(app_paths, "REPORTS_DIR", tmp_path / "reports")
+    monkeypatch.setattr(app_paths, "BACKGROUND_PATH", tmp_path / "background.json")
     app = create_app(tmp_path / "api.db")
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
@@ -147,8 +148,12 @@ async def test_sse_replay_after_completion(app_client):
     assert events[-1]["status"] == "awaiting_confirm"
 
 
-async def test_background_roundtrip_and_injection(app_client):
-    """背景可编辑，且编辑后的内容会注入到讨论 task。"""
+async def test_background_roundtrip_and_injection(app_client, tmp_path, monkeypatch):
+    """背景可编辑、落盘持久化（重启接上），且编辑后的内容会注入到讨论 task。"""
+    from app import paths as app_paths
+
+    monkeypatch.setattr(app_paths, "REPORTS_DIR", tmp_path / "reports")
+    monkeypatch.setattr(app_paths, "BACKGROUND_PATH", tmp_path / "background.json")
     app, client = app_client
 
     bg = (await client.get("/api/background")).json()
@@ -161,7 +166,17 @@ async def test_background_roundtrip_and_injection(app_client):
     assert resp.status_code == 200
     assert resp.json()["company_goal"] == "先赚到 1 元"
 
-    # 注入验证：task 使用 DB 里的新背景
+    # 落盘验证：独立文件持久化，重启（新建 app 实例）后接得上
+    assert app_paths.BACKGROUND_PATH.exists()
+    app2 = create_app(tmp_path / "api.db")
+    async with app2.router.lifespan_context(app2):
+        t2 = httpx.ASGITransport(app=app2)
+        async with httpx.AsyncClient(transport=t2, base_url="http://test") as client2:
+            bg_restarted = (await client2.get("/api/background")).json()
+    assert bg_restarted["company_goal"] == "先赚到 1 元"
+    assert bg_restarted["founder_profile"] == "测试画像：只交代这些"
+
+    # 注入验证：task 使用新背景
     from app import context
 
     task = context.build_day_task(app.state.conn, 1, "随便讨论点什么")

@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from . import day_cycle
 from .budget import BudgetGuard
 from .db import get_meta
-from .llm import get_model_client
+from .llm import get_model_client, get_role_clients
 
 router = APIRouter(prefix="/api")
 
@@ -94,9 +94,6 @@ async def list_agents() -> dict:
     return {"agents": list(AGENT_NAMES)}
 
 
-BACKGROUND_KEYS = ("company_goal", "founder_profile", "products_material")
-
-
 @router.get("/background")
 async def get_background(request: Request, day: int | None = None) -> dict:
     from . import context
@@ -112,17 +109,10 @@ async def get_background(request: Request, day: int | None = None) -> dict:
 
 @router.put("/background")
 async def put_background(request: Request) -> dict:
-    from .db import set_meta
+    from . import context
 
     body = await request.json()
-    conn = request.app.state.conn
-    for key in BACKGROUND_KEYS:
-        if key in body:
-            text = str(body[key] or "").strip()
-            if not text:
-                set_meta(conn, key, "")  # 清空 = 回落到文件默认
-            else:
-                set_meta(conn, key, text)
+    context.save_background(body)
     return await get_background(request)
 
 
@@ -173,14 +163,14 @@ async def start_day(day: int, request: Request) -> dict:
     guard.global_prompt = int(get_meta(conn, "total_tokens_prompt", "0"))
     guard.global_completion = int(get_meta(conn, "total_tokens_completion", "0"))
 
-    client = get_model_client()
+    agent_clients, shared_client = get_role_clients(get_model_client)
     sink = request.app.state.sink
     conn_ref = conn
 
     async def run() -> None:
         try:
             await day_cycle.run_discussion(
-                conn_ref, day, client, guard, sink=sink,
+                conn_ref, day, agent_clients, shared_client, guard, sink=sink,
                 selector_func=getattr(request.app.state, "selector_func", None),
                 user_feedback=feedback,
                 resume_transcript=resume,
@@ -189,7 +179,11 @@ async def start_day(day: int, request: Request) -> dict:
         except Exception as e:
             await sink({"event": "error", "day": day, "message": str(e)})
         finally:
-            await client.close()
+            seen: set[int] = set()
+            for c in (*agent_clients.values(), shared_client):
+                if id(c) not in seen:
+                    seen.add(id(c))
+                    await c.close()
 
     task = asyncio.create_task(run())
     request.app.state.tasks[day] = task

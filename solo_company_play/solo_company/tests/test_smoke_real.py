@@ -12,7 +12,7 @@ import pytest
 
 from app import db as app_db, day_cycle
 from app.budget import BudgetGuard
-from app.llm import get_model_client
+from app.llm import get_role_clients
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("SOLO_SMOKE") != "1", reason="真实冒烟：需 SOLO_SMOKE=1"
@@ -35,11 +35,10 @@ def smoke_env(tmp_path, monkeypatch):
 
 async def test_real_single_day(smoke_env, tmp_path):
     conn = smoke_env
-    client = get_model_client()
     day = day_cycle.create_day(conn, AGENDA)
 
     speakers: list[str] = []
-    done = await day_cycle.run_discussion(conn, day, client, BudgetGuard())
+    done = await day_cycle.run_discussion(conn, day, *get_role_clients(), BudgetGuard())
     msgs = day_cycle.get_messages(conn, day)
     speakers = [m["speaker"] for m in msgs]
 

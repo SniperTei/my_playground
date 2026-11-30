@@ -1,30 +1,54 @@
 """每日 task 构建：老板背景 + 昨日摘要。
 
-背景（目标 / 创始人画像 / 产品材料）只存 company_meta，UI 可编辑。
-清空 = 真的什么都不注入——没有文件兜底，Agent 只知道老板交代过的内容。
+老板背景持久化在 data/background.json（独立于营业 DB，清库/重启都不丢），
+UI 可编辑。空 = 真的什么都不注入，Agent 只知道老板交代过的内容。
 """
 
 from __future__ import annotations
 
-from . import prompts
-from .db import get_meta
+import json
+
+from . import paths, prompts
+
+BACKGROUND_KEYS = ("company_goal", "founder_profile", "products_material")
+
 
 # ---------------------------------------------------------------- 画像/产品
 
 
+def load_background() -> dict:
+    """从 data/background.json 读背景；文件不存在/字段缺失 = 空串。"""
+    try:
+        data = json.loads(paths.BACKGROUND_PATH.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        data = {}
+    return {k: str(data.get(k, "")) for k in BACKGROUND_KEYS}
+
+
+def save_background(bg: dict) -> None:
+    paths.ensure_dirs()
+    current = load_background()
+    for k in BACKGROUND_KEYS:
+        if k in bg:
+            current[k] = str(bg[k] or "").strip()
+    paths.BACKGROUND_PATH.write_text(
+        json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
 def founder_profile(conn) -> str:
     """老板交代的创始人画像。空 = 不注入。"""
-    return get_meta(conn, "founder_profile", "")
+    return load_background()["founder_profile"]
 
 
 def products_material(conn) -> str:
     """老板交代的产品材料。空 = 不注入。"""
-    return get_meta(conn, "products_material", "")
+    return load_background()["products_material"]
 
 
 def company_goal(conn) -> str:
     """老板交代的公司目标。空 = 不注入。"""
-    return get_meta(conn, "company_goal", "")
+    return load_background()["company_goal"]
 
 
 # ---------------------------------------------------------------- 昨日摘要

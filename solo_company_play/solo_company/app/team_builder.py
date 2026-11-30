@@ -26,22 +26,28 @@ def termination() -> MaxMessageTermination | TextMentionTermination:
 
 
 def build_team(
-    client: ChatCompletionClient,
+    agent_clients: dict[str, ChatCompletionClient],
+    selector_client: ChatCompletionClient,
     selector_func=None,
     max_selector_attempts: int = 3,
 ):
-    """build_team(client, selector_func=None) -> SelectorGroupChat。
+    """build_team(agent_clients, selector_client, selector_func=None) -> SelectorGroupChat。
 
+    agent_clients: {角色名: client}——各角色可不同模型，也可指向同一实例。
+    selector_client: 选人 + 兜底提取共用的 client。
     selector_func: Optional[Callable[[Sequence[msg]], str | None]] —— 固定顺序
     路由（测试确定性），或 LLM selector 不稳时的启发式兜底。
     """
     participants = [
-        AssistantAgent(name=name, system_message=ROLE_SYSTEMS[name], model_client=client)
+        AssistantAgent(
+            name=name, system_message=ROLE_SYSTEMS[name],
+            model_client=agent_clients[name],
+        )
         for name in AGENT_NAMES
     ]
     return SelectorGroupChat(
         participants,
-        model_client=client,
+        model_client=selector_client,
         selector_prompt=SELECTOR_PROMPT,
         allow_repeated_speaker=False,
         termination_condition=termination(),

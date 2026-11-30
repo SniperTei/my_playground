@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import db as app_db, day_cycle  # noqa: E402
 from app.budget import BudgetGuard  # noqa: E402
-from app.llm import get_model_client  # noqa: E402
+from app.llm import get_role_clients  # noqa: E402
 
 AGENDA = (
     "今天只讨论一件事：req_agent 用什么定价能最快收到第一笔钱？"
@@ -22,9 +22,8 @@ async def main() -> None:
     conn = app_db.connect(tmp / "debug.db")
     app_db.init_db(conn)
     day = day_cycle.create_day(conn, AGENDA)
-    client = get_model_client()
     guard = BudgetGuard()
-    done = await day_cycle.run_discussion(conn, day, client, guard)
+    done = await day_cycle.run_discussion(conn, day, *get_role_clients(), guard)
     print("=== done ===", done)
     for m in day_cycle.get_messages(conn, day):
         print(f"\n--- [{m['speaker']}] (p={m['tokens_prompt']}, c={m['tokens_completion']})")

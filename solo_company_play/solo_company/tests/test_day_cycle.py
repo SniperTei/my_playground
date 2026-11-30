@@ -34,12 +34,19 @@ def rotation_selector(order):
     return selector
 
 
+def mk_clients(responses):
+    """(各角色 client 字典, 共用 client) 全指向同一 replay——默认全员同模型。"""
+    from app.prompts import AGENT_NAMES
+
+    c = get_replay_client(responses)
+    return {n: c for n in AGENT_NAMES}, c
+
+
 async def test_full_day_to_reported(tmp_db, tmp_path, monkeypatch):
     from app import paths as app_paths
 
     monkeypatch.setattr(app_paths, "REPORTS_DIR", tmp_path / "reports")
     responses = [PLAIN_TEXT, PLAIN_TEXT, DECISION_TEXT]
-    client = get_replay_client(responses)
     day = day_cycle.create_day(tmp_db, "讨论 req_agent 如何收到第一笔钱")
 
     events: list[dict] = []
@@ -48,7 +55,7 @@ async def test_full_day_to_reported(tmp_db, tmp_path, monkeypatch):
         events.append(event)
 
     done = await day_cycle.run_discussion(
-        tmp_db, day, client, BudgetGuard(), sink=sink,
+        tmp_db, day, *mk_clients(responses), BudgetGuard(), sink=sink,
         selector_func=rotation_selector(["pm", "ceo", "cto"]),
     )
 
@@ -97,10 +104,9 @@ async def test_settle_executes_money_decision(tmp_db, tmp_path, monkeypatch):
     from app import paths as app_paths
 
     monkeypatch.setattr(app_paths, "REPORTS_DIR", tmp_path / "reports")
-    client = get_replay_client([Expense_TEXT])
     day = day_cycle.create_day(tmp_db, "域名要不要买")
     await day_cycle.run_discussion(
-        tmp_db, day, client, BudgetGuard(),
+        tmp_db, day, *mk_clients([Expense_TEXT]), BudgetGuard(),
         selector_func=rotation_selector(["ceo"]),
     )
     dec = day_cycle.get_decisions(tmp_db, day)[0]
@@ -133,26 +139,27 @@ async def test_discuss_more_round_cap(tmp_db):
         "维持结论。", DECISION_TEXT,
     ]
     for round_no in range(3):
-        client = get_replay_client(round_script[round_no * 2: round_no * 2 + 2])
         await day_cycle.run_discussion(
-            tmp_db, day, client, BudgetGuard(),
+            tmp_db, day, *mk_clients(round_script[round_no * 2: round_no * 2 + 2]),
+            BudgetGuard(),
             selector_func=rotation_selector(["pm", "cto"]),
             user_feedback="请聚焦定价" if round_no else "",
         )
     assert day_cycle.get_day(tmp_db, day)["round"] == 3
     with pytest.raises(DayCycleError, match="3 轮"):
         await day_cycle.run_discussion(
-            tmp_db, day, get_replay_client([PLAIN_TEXT]), BudgetGuard(),
+            tmp_db, day, *mk_clients([PLAIN_TEXT]), BudgetGuard(),
             selector_func=rotation_selector(["pm", "cto"]),
         )
 
 
 async def test_no_decision_placeholder(tmp_db):
     # 第三条带 DECISION 标记但内容不是 JSON → regex 失败 → LLM 通道也失败 → 占位
-    client = get_replay_client(["没聊出结果", "继续聊也没结果", "DECISION: 实在聊不出啥"])
     day = day_cycle.create_day(tmp_db, "闲聊")
     await day_cycle.run_discussion(
-        tmp_db, day, client, BudgetGuard(),
+        tmp_db, day,
+        *mk_clients(["没聊出结果", "继续聊也没结果", "DECISION: 实在聊不出啥"]),
+        BudgetGuard(),
         selector_func=rotation_selector(["pm", "cto"]),
     )
     decisions = day_cycle.get_decisions(tmp_db, day)
@@ -166,9 +173,8 @@ async def test_wrong_state_rejected(tmp_db, tmp_path, monkeypatch):
 
     monkeypatch.setattr(app_paths, "REPORTS_DIR", tmp_path / "reports")
     day = day_cycle.create_day(tmp_db, "x")
-    client = get_replay_client([DECISION_TEXT])
     await day_cycle.run_discussion(
-        tmp_db, day, client, BudgetGuard(),
+        tmp_db, day, *mk_clients([DECISION_TEXT]), BudgetGuard(),
         selector_func=rotation_selector(["pm"]),
     )
     day_cycle.triage_decision(tmp_db, day, 1, "confirm")
@@ -200,11 +206,10 @@ def test_parse_mentions():
 
 async def test_first_speaker_mention(tmp_db):
     """@ 点名：被点名的 Agent 必须第一个发言。"""
-    client = get_replay_client([PLAIN_TEXT, DECISION_TEXT])
     day = day_cycle.create_day(tmp_db, "议题")
     mentions = day_cycle.parse_mentions("@cto 请你先给可行性判断")
     await day_cycle.run_discussion(
-        tmp_db, day, client, BudgetGuard(),
+        tmp_db, day, *mk_clients([PLAIN_TEXT, DECISION_TEXT]), BudgetGuard(),
         selector_func=rotation_selector(["pm", "cto"]),
         user_feedback="@cto 请你先给可行性判断",
         first_speaker=mentions[0],

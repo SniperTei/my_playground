@@ -19,6 +19,7 @@ CONTAINER_DIR = PROJECT_DIR.parent                  # solo_company_play/
 DATA_DIR = PROJECT_DIR / "data"
 REPORTS_DIR = DATA_DIR / "reports"
 DB_PATH = DATA_DIR / "solo_company.db"
+BACKGROUND_PATH = DATA_DIR / "background.json"   # 老板背景持久化（独立于营业 DB）
 STATIC_DIR = PROJECT_DIR / "static"
 
 
