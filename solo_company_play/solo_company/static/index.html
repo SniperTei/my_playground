@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>solo_company · 模拟经营</title>
+<title>solo_company · Agent 会议室</title>
 <style>
 :root {
   --bg: #0f1419; --panel: #1a2129; --panel2: #222b35; --border: #2e3a46;
@@ -11,153 +11,204 @@
   --red: #e06c5f; --gold: #d9a441;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
 body { background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
-.container { max-width: 1080px; margin: 0 auto; padding: 16px; }
-header { display: flex; align-items: baseline; gap: 12px; padding: 8px 0 16px; }
-header h1 { font-size: 18px; font-weight: 600; }
-header .sub { color: var(--dim); font-size: 12px; }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
-.tab { padding: 8px 16px; cursor: pointer; color: var(--dim); border-bottom: 2px solid transparent; user-select: none; }
-.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-.tab .badge { background: var(--red); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
-.panel { display: none; padding-top: 16px; }
-.panel.active { display: block; }
-.card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
-.card h3 { font-size: 13px; color: var(--dim); font-weight: 500; margin-bottom: 8px; }
-.row { display: flex; gap: 12px; flex-wrap: wrap; }
-.stat { flex: 1; min-width: 120px; }
-.stat .v { font-size: 22px; font-weight: 600; }
-.stat .l { font-size: 12px; color: var(--dim); }
-.pos { color: var(--green); } .neg { color: var(--red); } .gold { color: var(--gold); }
-button { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 13px; }
+
+/* ---------- 顶栏 ---------- */
+.topbar {
+  display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 16px;
+  border-bottom: 1px solid var(--border); background: var(--panel);
+}
+.topbar h1 { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.topbar .sep { width: 1px; height: 20px; background: var(--border); }
+.stat-chip { font-size: 12px; color: var(--dim); white-space: nowrap; }
+.stat-chip b { color: var(--text); font-weight: 600; }
+.stat-chip b.pos { color: var(--green); } .stat-chip b.neg { color: var(--red); }
+#day-picker {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 12px;
+}
+#day-status-pill { font-size: 11px; padding: 2px 10px; border-radius: 10px; background: var(--panel2); color: var(--dim); white-space: nowrap; }
+#day-status-pill.discussing { background: rgba(77,163,255,.2); color: var(--accent); }
+#day-status-pill.awaiting_confirm, #day-status-pill.closable { background: rgba(217,164,65,.2); color: var(--gold); }
+#day-status-pill.reported { background: rgba(76,175,125,.2); color: var(--green); }
+#day-status-pill.stalled { background: rgba(224,108,95,.2); color: var(--red); }
+.topbar .spacer { flex: 1; }
+button { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 7px 14px; cursor: pointer; font-size: 13px; }
 button:hover { filter: brightness(1.1); }
 button:disabled { background: var(--panel2); color: var(--dim); cursor: not-allowed; }
 button.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--border); }
 button.danger { background: var(--red); }
-input[type=text], textarea {
-  width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
-  border-radius: 6px; padding: 8px 10px; font: inherit; resize: vertical;
+button.small { padding: 4px 10px; font-size: 12px; }
+
+/* ---------- 主布局：会议流 + 侧栏 ---------- */
+.layout { display: flex; height: calc(100% - 52px); }
+.meeting { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#stream { flex: 1; overflow-y: auto; padding: 18px 22px; }
+
+.agenda-banner {
+  margin: 0 0 14px; padding: 10px 14px; border-radius: 8px;
+  background: var(--panel); border: 1px solid var(--border);
+  font-size: 13px; color: var(--dim);
 }
-textarea { min-height: 72px; }
-.msg { padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; background: var(--panel2); }
+.agenda-banner b { color: var(--text); font-weight: 500; }
+
+.msg { max-width: 78%; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; background: var(--panel2); }
 .msg .who { font-weight: 600; font-size: 12px; margin-bottom: 2px; }
-.msg.pm .who { color: #6fb7ff; } .msg.growth .who { color: #6fce8f; }
-.msg.cfo .who { color: #e0b45f; } .msg.cto .who { color: #c98fe0; }
-.msg .meta { color: var(--dim); font-size: 11px; }
-.msg.decision-card { border: 1px solid var(--gold); background: rgba(217,164,65,.08); }
-.day-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
-.day-item:hover { background: var(--panel2); }
-.day-item.active { background: var(--panel2); }
-.pill { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--panel2); color: var(--dim); }
-.pill.discussing { background: rgba(77,163,255,.2); color: var(--accent); }
-.pill.awaiting_confirm { background: rgba(217,164,65,.2); color: var(--gold); }
-.pill.reported { background: rgba(76,175,125,.2); color: var(--green); }
-.pill.stalled { background: rgba(224,108,95,.2); color: var(--red); }
-.dec-item { border-left: 3px solid var(--border); padding: 8px 12px; margin-bottom: 10px; background: var(--panel2); border-radius: 0 6px 6px 0; }
-.dec-item.confirmed, .dec-item.executed { border-left-color: var(--green); }
-.dec-item.rejected { border-left-color: var(--red); opacity: .65; }
-.dec-item.pending { border-left-color: var(--gold); }
+.msg.pm { margin-left: 0; border-top-left-radius: 2px; } .msg.pm .who { color: #6fb7ff; }
+.msg.ceo { margin-left: 0; border-top-left-radius: 2px; } .msg.ceo .who { color: #6fce8f; }
+.msg.cto { margin-left: 0; border-top-left-radius: 2px; } .msg.cto .who { color: #c98fe0; }
+.msg .meta { color: var(--dim); font-size: 11px; font-weight: 400; margin-left: 6px; }
+
+/* 决策卡（内嵌在讨论流末尾） */
+.decision-group { margin: 18px 0 8px; }
+.decision-group > .dg-title { font-size: 12px; color: var(--gold); margin-bottom: 10px; }
+.dec-item { max-width: 78%; border: 1px solid rgba(217,164,65,.45); background: rgba(217,164,65,.07);
+  border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; }
+.dec-item.confirmed, .dec-item.executed { border-color: rgba(76,175,125,.5); background: rgba(76,175,125,.07); }
+.dec-item.rejected { border-color: rgba(224,108,95,.5); background: rgba(224,108,95,.06); opacity: .7; }
 .dec-item .act { font-weight: 600; color: var(--accent); }
-.dec-item .params { color: var(--dim); font-size: 12px; word-break: break-all; }
-.dec-actions { margin-top: 6px; display: flex; gap: 8px; }
-.dec-actions button { padding: 4px 12px; font-size: 12px; }
-.report-md { white-space: pre-wrap; background: var(--panel2); padding: 16px; border-radius: 8px; }
+.dec-item .pill { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--panel2); color: var(--dim); margin-left: 6px; }
+.dec-item .params { color: var(--dim); font-size: 12px; word-break: break-all; margin-top: 2px; }
+.dec-item .small { font-size: 12px; color: var(--dim); }
+.dec-actions { margin-top: 8px; display: flex; gap: 8px; }
+
+.empty { color: var(--dim); text-align: center; padding: 48px 0; }
 .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1s infinite; margin-right: 6px; }
 @keyframes pulse { 50% { opacity: .3; } }
-.empty { color: var(--dim); text-align: center; padding: 32px 0; }
-.small { font-size: 12px; color: var(--dim); }
-.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; }
+.error-banner { margin: 0 22px 12px; padding: 10px 14px; border-radius: 8px; background: rgba(224,108,95,.12); border: 1px solid var(--red); color: var(--red); font-size: 13px; display: none; }
+
+/* ---------- 输入区 ---------- */
+.composer { border-top: 1px solid var(--border); padding: 12px 22px; background: var(--panel); }
+.composer .hint { font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+.composer textarea {
+  width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font: inherit; min-height: 60px; resize: vertical;
+}
+.composer .actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- 侧栏 ---------- */
+.sidebar { width: 280px; border-left: 1px solid var(--border); background: var(--panel);
+  padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.side-card h3 { font-size: 12px; color: var(--dim); font-weight: 500; margin-bottom: 8px; }
+.side-card .kv { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
+.side-card .kv span:first-child { color: var(--dim); }
+#agenda-text { font-size: 12px; line-height: 1.5; }
+
+/* ---------- 弹层 ---------- */
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 50; }
 .modal-bg.show { display: flex; }
-.modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; width: 480px; max-width: 92vw; }
-.modal h3 { margin-bottom: 12px; }
+.modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  width: 640px; max-width: 92vw; max-height: 82vh; display: flex; flex-direction: column; }
+.modal h3 { margin-bottom: 12px; font-size: 15px; }
+.modal .body { overflow-y: auto; }
 .modal .actions { margin-top: 14px; display: flex; gap: 10px; justify-content: flex-end; }
+.report-md { white-space: pre-wrap; background: var(--panel2); padding: 16px; border-radius: 8px; font-size: 13px; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 th { color: var(--dim); font-weight: 500; }
 td.num, th.num { text-align: right; }
+input[type=text], textarea {
+  width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font: inherit; resize: vertical;
+}
+@media (max-width: 860px) { .sidebar { display: none; } .msg, .dec-item { max-width: 94%; } }
 </style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <h1>solo_company</h1>
-    <span class="sub">AutoGen 多 Agent 自由对话 · 手动逐日推进</span>
-    <span id="live-indicator"></span>
-  </header>
 
-  <div class="tabs">
-    <div class="tab active" data-tab="dash">状态盘</div>
-    <div class="tab" data-tab="chat">对话流</div>
-    <div class="tab" data-tab="decisions">决策清单 <span id="pending-badge" class="badge" style="display:none"></span></div>
-    <div class="tab" data-tab="reports">日报</div>
+<div class="topbar">
+  <h1>solo_company</h1>
+  <span class="sep"></span>
+  <select id="day-picker"></select>
+  <span id="day-status-pill">–</span>
+  <span id="live-indicator"></span>
+  <span class="spacer"></span>
+  <span class="stat-chip">现金 <b id="st-cash">–</b></span>
+  <span class="stat-chip">净利 <b id="st-net">–</b></span>
+  <span class="stat-chip">token <b id="st-tokens">–</b></span>
+  <span class="sep"></span>
+  <button class="ghost small" onclick="openLedger()">账本</button>
+  <button class="ghost small" onclick="openReport()">日报</button>
+</div>
+
+<div class="layout">
+  <!-- 会议流 -->
+  <div class="meeting">
+    <div id="stream"><div class="empty">选择或创建一个营业日开始</div></div>
+    <div class="error-banner" id="error-banner"></div>
+    <div class="composer" id="composer" style="display:none">
+      <div class="hint" id="composer-hint"></div>
+      <textarea id="composer-input" placeholder="输入内容…"></textarea>
+      <div class="actions" id="composer-actions"></div>
+    </div>
   </div>
 
-  <!-- 状态盘 -->
-  <div class="panel active" id="panel-dash">
-    <div class="card">
-      <h3>财务快照</h3>
-      <div class="row">
-        <div class="stat"><div class="v" id="st-cash">–</div><div class="l">现金</div></div>
-        <div class="stat"><div class="v" id="st-income">–</div><div class="l">累计收入</div></div>
-        <div class="stat"><div class="v" id="st-expense">–</div><div class="l">累计支出</div></div>
-        <div class="stat"><div class="v" id="st-net">–</div><div class="l">净利</div></div>
-        <div class="stat"><div class="v gold" id="st-tokens">–</div><div class="l">累计 token</div></div>
+  <!-- 侧栏 -->
+  <div class="sidebar">
+    <div class="side-card">
+      <h3>今日议程</h3>
+      <div id="agenda-text" class="empty" style="padding:8px 0">–</div>
+    </div>
+    <div class="side-card">
+      <h3>财务</h3>
+      <div class="kv"><span>累计收入</span><b id="st-income">–</b></div>
+      <div class="kv"><span>累计支出</span><b id="st-expense">–</b></div>
+      <div class="kv"><span>净利</span><b id="st-net2">–</b></div>
+    </div>
+    <div class="side-card">
+      <h3>操作</h3>
+      <div style="display:flex; flex-direction:column; gap:8px">
+        <button id="btn-new-day">开新营业日</button>
+        <button id="btn-start" class="ghost" disabled>开始讨论</button>
+        <button id="btn-resume" class="ghost" style="display:none">恢复讨论</button>
+        <button id="btn-close" class="ghost" disabled>结算收日</button>
       </div>
     </div>
-    <div class="card">
-      <h3>营业日 <span class="small" id="day-status"></span></h3>
-      <div id="day-list"><div class="empty">还没有营业日</div></div>
-      <div style="margin-top:12px">
-        <textarea id="new-agenda" placeholder="今日议程，例如：req_agent 用什么定价能最快收到第一笔钱？"></textarea>
-        <div style="margin-top:8px; display:flex; gap:8px;">
-          <button id="btn-new-day">开新营业日</button>
-          <button id="btn-start-day" class="ghost" disabled>开始讨论</button>
-          <button id="btn-resume" class="ghost" style="display:none">恢复讨论（回灌 transcript）</button>
-          <button id="btn-close-day" class="ghost" disabled>结算收日</button>
-        </div>
-        <div id="agenda-view" class="small" style="margin-top:8px"></div>
-      </div>
-    </div>
-    <div class="card" id="error-card" style="display:none; border-color: var(--red);">
-      <h3 style="color:var(--red)">错误</h3>
-      <div id="error-msg" class="small"></div>
-    </div>
-  </div>
-
-  <!-- 对话流 -->
-  <div class="panel" id="panel-chat">
-    <div class="card">
-      <h3>讨论 <span id="chat-round" class="small"></span></h3>
-      <div id="chat-stream"><div class="empty">尚无发言</div></div>
-    </div>
-  </div>
-
-  <!-- 决策清单 -->
-  <div class="panel" id="panel-decisions">
-    <div id="dec-list"><div class="empty">尚无决策</div></div>
-    <div class="card" id="discuss-more-card" style="display:none">
-      <h3>补充讨论（≤3 轮）</h3>
-      <textarea id="more-feedback" placeholder="对决策不满意？告诉 Agent 们你的反馈…"></textarea>
-      <div style="margin-top:8px"><button id="btn-more">重开一轮讨论</button></div>
-    </div>
-  </div>
-
-  <!-- 日报 -->
-  <div class="panel" id="panel-reports">
-    <div class="card">
-      <h3>日报 <span class="small" id="report-day"></span></h3>
-      <div id="report-body" class="report-md">尚无日报</div>
+    <div class="side-card">
+      <h3>决策待处理 <span id="pending-count" class="small"></span></h3>
+      <div id="pending-summary" class="small">–</div>
     </div>
   </div>
 </div>
 
-<!-- 决策编辑弹窗 -->
+<!-- 开新日弹窗 -->
+<div class="modal-bg" id="newday-modal">
+  <div class="modal">
+    <h3>开新营业日</h3>
+    <textarea id="new-agenda" placeholder="今日议程：你希望 Agent 们讨论什么？&#10;例如：req_agent 用什么定价能最快收到第一笔钱？"></textarea>
+    <div class="actions">
+      <button class="ghost" onclick="hideModal('newday-modal')">取消</button>
+      <button onclick="createDay()">创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 日报弹层 -->
+<div class="modal-bg" id="report-modal">
+  <div class="modal">
+    <h3>日报 <span class="small" id="report-day"></span></h3>
+    <div class="body"><div id="report-body" class="report-md">尚未结算，结算后生成日报</div></div>
+    <div class="actions"><button class="ghost" onclick="hideModal('report-modal')">关闭</button></div>
+  </div>
+</div>
+
+<!-- 账本弹层 -->
+<div class="modal-bg" id="ledger-modal">
+  <div class="modal">
+    <h3>账本</h3>
+    <div class="body" id="ledger-body"></div>
+    <div class="actions"><button class="ghost" onclick="hideModal('ledger-modal')">关闭</button></div>
+  </div>
+</div>
+
+<!-- 编辑决策弹层 -->
 <div class="modal-bg" id="edit-modal">
   <div class="modal">
     <h3>编辑决策参数（JSON）</h3>
     <textarea id="edit-json" style="min-height:140px"></textarea>
     <div class="actions">
-      <button class="ghost" onclick="closeModal()">取消</button>
+      <button class="ghost" onclick="hideModal('edit-modal')">取消</button>
       <button onclick="submitEdit()">保存并确认</button>
     </div>
   </div>
@@ -166,18 +217,6 @@ td.num, th.num { text-align: right; }
 <script>
 const $ = (s) => document.querySelector(s);
 const state = { day: null, days: [], decisions: [], es: null, editing: null };
-
-// ---------- tabs ----------
-document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-  document.querySelectorAll('.panel').forEach(x => x.classList.remove('active'));
-  t.classList.add('active');
-  $('#panel-' + t.dataset.tab).classList.add('active');
-}));
-
-function switchTab(name) {
-  document.querySelector(`.tab[data-tab="${name}"]`).click();
-}
 
 // ---------- api ----------
 async function api(path, opts) {
@@ -190,93 +229,116 @@ async function api(path, opts) {
   }
   return resp.json();
 }
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+function hideModal(id) { $('#' + id).classList.remove('show'); }
+function formatTokens(n) { return n >= 1000 ? (n/1000).toFixed(1) + 'k' : String(n); }
 
-// ---------- company / dashboard ----------
+// ---------- 顶栏状态 ----------
 async function loadCompany() {
   const c = await api('/company');
   $('#st-cash').textContent = '¥' + c.cash.toFixed(2);
+  $('#st-net').textContent = '¥' + c.pnl.net.toFixed(2);
+  $('#st-net').className = c.pnl.net >= 0 ? 'pos' : 'neg';
+  $('#st-net2').textContent = '¥' + c.pnl.net.toFixed(2);
+  $('#st-net2').className = c.pnl.net >= 0 ? 'pos' : 'neg';
   $('#st-income').textContent = '¥' + c.pnl.income.toFixed(2);
   $('#st-expense').textContent = '¥' + c.pnl.expense.toFixed(2);
-  $('#st-net').textContent = '¥' + c.pnl.net.toFixed(2);
-  $('#st-net').className = 'v ' + (c.pnl.net >= 0 ? 'pos' : 'neg');
   $('#st-tokens').textContent = formatTokens(c.total_tokens.prompt + c.total_tokens.completion);
 }
 
-function formatTokens(n) {
-  return n >= 1000 ? (n/1000).toFixed(1) + 'k' : String(n);
-}
-
+// ---------- 日选择 ----------
 async function loadDays() {
   const r = await api('/days');
   state.days = r.days;
-  if (!state.day && r.days.length) selectDay(r.days[r.days.length - 1].day);
-  const list = $('#day-list');
-  if (!r.days.length) { list.innerHTML = '<div class="empty">还没有营业日</div>'; return; }
-  list.innerHTML = '';
-  for (const d of r.days) {
-    const item = document.createElement('div');
-    item.className = 'day-item' + (d.day === state.day ? ' active' : '');
-    item.innerHTML = `<strong>Day ${d.day}</strong><span class="small" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.agenda)}</span><span class="pill ${d.status}">${d.status}</span>`;
-    item.addEventListener('click', () => selectDay(d.day));
-    list.appendChild(item);
-  }
+  const picker = $('#day-picker');
+  picker.innerHTML = r.days.length
+    ? r.days.map(d => `<option value="${d.day}" ${d.day===state.day?'selected':''}>Day ${d.day} · ${d.status}</option>`).join('')
+    : '<option value="">暂无营业日</option>';
+  if (!state.day && r.days.length) selectDay(r.days[r.days.length-1].day);
+  updateSidebar();
 }
-
-function currentDay() { return state.days.find(d => d.day === state.day); }
+$('#day-picker').addEventListener('change', (e) => selectDay(parseInt(e.target.value)));
 
 async function selectDay(day) {
   stopStream();
   state.day = day;
   await loadDays();
   await loadDay();
-  await Promise.all([loadChat(), loadDecisions(), loadReport()]);
+  await loadChat();
   subscribe();
 }
 
 async function loadDay() {
   const d = await api('/days/' + state.day);
-  $('#day-status').textContent = `当前 Day ${d.day} · ${d.status} · 第 ${d.round} 轮 · token p${d.day_tokens_prompt}/c${d.day_tokens_completion}`;
-  $('#agenda-view').textContent = '议程：' + d.agenda;
-  $('#error-card').style.display = d.error ? 'block' : 'none';
-  if (d.error) $('#error-msg').textContent = d.error;
+  const pill = $('#day-status-pill');
+  pill.textContent = `${d.status} · 第 ${d.round} 轮`;
+  pill.className = d.status;
 
-  const discussing = d.status === 'discussing';
+  $('#live-indicator').innerHTML = d.status === 'discussing'
+    ? '<span class="live-dot"></span><span class="small">讨论中</span>' : '';
+  $('#agenda-text').textContent = d.agenda;
+  $('#agenda-text').className = '';
+
+  const eb = $('#error-banner');
+  eb.style.display = d.error ? 'block' : 'none';
+  if (d.error) eb.textContent = '⚠ ' + d.error;
+
   const canStart = ['agenda_ready','awaiting_confirm','stalled'].includes(d.status);
-  const canClose = ['awaiting_confirm','closable'].includes(d.status);
-  $('#btn-start-day').disabled = !canStart || discussing;
+  $('#btn-start').disabled = !canStart;
   $('#btn-resume').style.display = d.status === 'stalled' ? '' : 'none';
-  $('#btn-close-day').disabled = !canClose;
-  $('#live-indicator').innerHTML = discussing ? '<span class="live-dot"></span><span class="small">讨论中</span>' : '';
-  $('#discuss-more-card').style.display = canClose ? 'block' : 'none';
+  $('#btn-close').disabled = !['awaiting_confirm','closable'].includes(d.status);
 
-  const pending = state.decisions.filter(x => x.status === 'pending').length;
-  const badge = $('#pending-badge');
-  badge.style.display = pending ? '' : 'none';
-  badge.textContent = pending;
+  // 底部 composer：按状态给出唯一主操作
+  renderComposer(d);
+  updateSidebar();
 }
 
-// ---------- chat ----------
+function updateSidebar() {
+  const pending = state.decisions.filter(x => x.status === 'pending');
+  $('#pending-count').textContent = pending.length ? `（${pending.length}）` : '';
+  $('#pending-summary').textContent = pending.length
+    ? pending.map(d => `#${d.id} ${d.action}`).join(' / ')
+    : '暂无待处理决策';
+}
+
+// ---------- 会议流 ----------
 async function loadChat() {
   const msgs = await api('/days/' + state.day + '/messages');
-  const el = $('#chat-stream');
+  const el = $('#stream');
   el.innerHTML = msgs.length ? '' : '<div class="empty">尚无发言</div>';
+  const day = state.days.find(x => x.day === state.day);
+  if (day && day.agenda) {
+    const banner = document.createElement('div');
+    banner.className = 'agenda-banner';
+    banner.innerHTML = '<b>今日议程</b>　' + esc(day.agenda);
+    el.prepend(banner);
+  }
   for (const m of msgs) el.appendChild(renderMsg(m));
+  await loadDecisions();
+  if (state.decisions.length) {
+    const group = document.createElement('div');
+    group.className = 'decision-group';
+    group.innerHTML = '<div class="dg-title">—— 本日产出决策 ——</div>';
+    for (const d of state.decisions) group.appendChild(renderDecision(d));
+    el.appendChild(group);
+  }
   el.scrollTop = el.scrollHeight;
 }
 
 function renderMsg(m) {
   const div = document.createElement('div');
   div.className = 'msg ' + m.speaker;
-  div.innerHTML = `<div class="who">${esc(m.speaker)} <span class="meta">#${m.seq} · p${m.tokens_prompt}/c${m.tokens_completion}</span></div><div>${esc(m.content).replace(/\n/g,'<br>')}</div>`;
+  div.innerHTML = `<div class="who">${esc(m.speaker)}<span class="meta">#${m.seq} · p${m.tokens_prompt}/c${m.tokens_completion}</span></div><div>${esc(m.content).replace(/\n/g,'<br>')}</div>`;
   return div;
 }
 
-// ---------- decisions ----------
+// ---------- 决策卡 ----------
 async function loadDecisions() {
   state.decisions = await api('/days/' + state.day + '/decisions');
-  const el = $('#dec-list');
-  el.innerHTML = state.decisions.length ? '' : '<div class="empty">尚无决策</div>';
-  for (const d of state.decisions) el.appendChild(renderDecision(d));
 }
 
 function renderDecision(d) {
@@ -284,17 +346,33 @@ function renderDecision(d) {
   div.className = 'dec-item ' + d.status;
   const params = typeof d.params === 'string' ? d.params : JSON.stringify(d.params, null, 0);
   div.innerHTML = `
-    <div><span class="act">${esc(d.action)}</span> <span class="pill">${d.status}</span>${d.edited ? ' <span class="pill">已编辑</span>' : ''}</div>
+    <div><span class="act">${esc(d.action)}</span><span class="pill">${d.status}</span>${d.edited ? '<span class="pill">已编辑</span>' : ''}</div>
     <div class="params">${esc(params)}</div>
     ${d.rationale ? `<div class="small">${esc(d.rationale)}</div>` : ''}
     ${d.note ? `<div class="small">${esc(d.note)}</div>` : ''}
     ${d.status === 'pending' ? `
       <div class="dec-actions">
-        <button onclick="triage(${d.id}, 'confirm')">确认</button>
-        <button class="ghost" onclick="openEdit(${d.id})">编辑后确认</button>
-        <button class="danger" onclick="triage(${d.id}, 'reject')">否决</button>
+        <button class="small" onclick="triage(${d.id}, 'confirm')">确认</button>
+        <button class="small ghost" onclick="openEdit(${d.id})">编辑</button>
+        <button class="small danger" onclick="triage(${d.id}, 'reject')">否决</button>
       </div>` : ''}`;
   return div;
+}
+
+async function refreshDecisionsInStream() {
+  await loadDecisions();
+  const el = $('#stream');
+  let group = el.querySelector('.decision-group');
+  if (!state.decisions.length) { if (group) group.remove(); return; }
+  if (!group) {
+    group = document.createElement('div');
+    group.className = 'decision-group';
+    group.innerHTML = '<div class="dg-title">—— 本日产出决策 ——</div>';
+    el.appendChild(group);
+  }
+  group.innerHTML = '<div class="dg-title">—— 本日产出决策 ——</div>';
+  for (const d of state.decisions) group.appendChild(renderDecision(d));
+  updateSidebar();
 }
 
 async function triage(id, action, params, note) {
@@ -302,7 +380,7 @@ async function triage(id, action, params, note) {
     await api(`/days/${state.day}/decisions/${id}`, {
       method: 'POST', body: JSON.stringify({ action, params, note: note || '' })
     });
-    await loadDecisions(); await loadDay(); await loadCompany();
+    await refreshDecisionsInStream(); await loadDay(); await loadCompany();
   } catch (e) { alert(e.message); }
 }
 
@@ -312,20 +390,60 @@ function openEdit(id) {
   $('#edit-json').value = JSON.stringify(d.params, null, 2);
   $('#edit-modal').classList.add('show');
 }
-function closeModal() { $('#edit-modal').classList.remove('show'); state.editing = null; }
 async function submitEdit() {
   try {
     const params = JSON.parse($('#edit-json').value);
     await triage(state.editing, 'edit', params, '用户手动修改参数');
-    closeModal();
+    hideModal('edit-modal');
   } catch (e) { alert('JSON 解析失败：' + e.message); }
 }
 
-// ---------- reports ----------
-async function loadReport() {
-  const d = await api('/days/' + state.day);
-  $('#report-day').textContent = d.day ? `Day ${d.day}` : '';
-  $('#report-body').textContent = d.report_md || '尚未结算，结算后生成日报';
+// ---------- composer：状态驱动的输入区 ----------
+function renderComposer(d) {
+  const box = $('#composer'), hint = $('#composer-hint'),
+        input = $('#composer-input'), actions = $('#composer-actions');
+  actions.innerHTML = '';
+
+  if (d.status === 'agenda_ready') {
+    box.style.display = 'none';
+  } else if (d.status === 'awaiting_confirm' || d.status === 'closable') {
+    box.style.display = 'block';
+    hint.textContent = '决策待你处理（可逐条确认/否决）。如有不满意，写反馈重开一轮（≤3 轮）：';
+    input.value = input.dataset.mode === 'feedback' ? input.value : '';
+    input.dataset.mode = 'feedback';
+    input.placeholder = '对决策的补充要求，例如：价格太高了，重新讨论';
+    const b = document.createElement('button'); b.textContent = '补充讨论';
+    b.onclick = async () => {
+      const feedback = input.value.trim();
+      if (!feedback) return alert('请填写反馈');
+      try {
+        await api(`/days/${state.day}/discuss-more`, { method: 'POST', body: JSON.stringify({ feedback }) });
+        input.value = ''; switchTab(); await loadDay(); subscribe();
+      } catch (e) { alert(e.message); }
+    };
+    const b2 = document.createElement('button'); b2.textContent = '结算收日'; b2.className = 'ghost';
+    b2.onclick = closeDay;
+    actions.appendChild(b); actions.appendChild(b2);
+  } else if (d.status === 'stalled') {
+    box.style.display = 'block';
+    hint.textContent = '上次讨论中断。可回灌已有发言继续，或放弃本日：';
+    input.value = ''; input.dataset.mode = 'resume'; input.placeholder = '（可留空）给 Agent 的恢复指示…';
+    const b = document.createElement('button'); b.textContent = '恢复讨论';
+    b.onclick = async () => {
+      try {
+        await api(`/days/${state.day}/start`, { method: 'POST', body: JSON.stringify({ resume: true }) });
+        switchTab(); await loadDay(); subscribe();
+      } catch (e) { alert(e.message); }
+    };
+    actions.appendChild(b);
+  } else {
+    box.style.display = 'none';
+  }
+}
+
+function switchTab() {
+  $('#stream').innerHTML = '';
+  $('#stream').appendChild(Object.assign(document.createElement('div'), {className:'empty', textContent:'讨论中…'}));
 }
 
 // ---------- SSE ----------
@@ -335,84 +453,95 @@ function subscribe() {
   state.es = es;
   es.addEventListener('message', (ev) => {
     const m = JSON.parse(ev.data);
-    const el = $('#chat-stream');
+    const el = $('#stream');
     if (el.querySelector('.empty')) el.innerHTML = '';
+    if (!el.querySelector('.agenda-banner')) {
+      const day = state.days.find(x => x.day === state.day);
+      if (day && day.agenda) {
+        const banner = document.createElement('div');
+        banner.className = 'agenda-banner';
+        banner.innerHTML = '<b>今日议程</b>　' + esc(day.agenda);
+        el.prepend(banner);
+      }
+    }
     el.appendChild(renderMsg(m));
     el.scrollTop = el.scrollHeight;
   });
-  es.addEventListener('decision', (ev) => {
-    loadDecisions(); loadDay();
-    const badge = $('#pending-badge'); switchTabIfPending();
-  });
-  es.addEventListener('done', async (ev) => {
+  es.addEventListener('decision', async () => { await refreshDecisionsInStream(); });
+  es.addEventListener('done', async () => {
     stopStream();
-    await Promise.all([loadDay(), loadDays(), loadDecisions()]);
+    await Promise.all([loadDay(), loadDays(), loadCompany()]);
   });
   es.addEventListener('error', (ev) => {
     if (ev.data) {
       const e = JSON.parse(ev.data);
-      $('#error-card').style.display = 'block';
-      $('#error-msg').textContent = e.message || '讨论出错';
+      const eb = $('#error-banner');
+      eb.style.display = 'block';
+      eb.textContent = '⚠ ' + (e.message || '讨论出错');
       loadDay();
     }
     stopStream();
   });
 }
-function switchTabIfPending() {
-  if (state.decisions.some(d => d.status === 'pending')) switchTab('decisions');
-}
 function stopStream() { if (state.es) { state.es.close(); state.es = null; } }
 
-// ---------- actions ----------
-$('#btn-new-day').addEventListener('click', async () => {
+// ---------- 报表 / 账本 ----------
+async function openReport() {
+  const d = await api('/days/' + state.day);
+  $('#report-day').textContent = `Day ${d.day}`;
+  $('#report-body').textContent = d.report_md || '尚未结算，结算后生成日报';
+  $('#report-modal').classList.add('show');
+}
+
+async function openLedger() {
+  const led = await api('/ledger');
+  const rows = led.transactions.map(t =>
+    `<tr><td>${t.day}</td><td>${esc(t.memo)}</td><td class="num">${esc(t.ref_id)}</td></tr>`).join('');
+  const bal = Object.entries(led.balances).map(([k,v]) =>
+    `<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`).join('');
+  $('#ledger-body').innerHTML = `
+    <div class="side-card" style="margin-bottom:12px"><h3>科目余额（借贷差）</h3>${bal}</div>
+    <table><thead><tr><th>日</th><th>摘要</th><th class="num">ref_id</th></tr></thead><tbody>${rows || '<tr><td colspan=3>暂无流水</td></tr>'}</tbody></table>`;
+  $('#ledger-modal').classList.add('show');
+}
+
+// ---------- 主操作 ----------
+$('#btn-new-day').addEventListener('click', () => { $('#new-agenda').value = ''; $('#newday-modal').classList.add('show'); });
+async function createDay() {
   const agenda = $('#new-agenda').value.trim();
   if (!agenda) return alert('请填写今日议程');
   try {
     const r = await api('/days', { method: 'POST', body: JSON.stringify({ agenda }) });
-    $('#new-agenda').value = '';
+    hideModal('newday-modal');
     state.day = r.day;
-    await loadDays(); await selectDay(r.day);
+    await selectDay(r.day);
   } catch (e) { alert(e.message); }
-});
+}
 
-$('#btn-start-day').addEventListener('click', async () => {
+$('#btn-start').addEventListener('click', async () => {
   try {
     await api(`/days/${state.day}/start`, { method: 'POST', body: '{}' });
-    switchTab('chat');
-    await loadDay(); subscribe();
+    switchTab(); await loadDay(); subscribe();
   } catch (e) { alert(e.message); }
 });
-
 $('#btn-resume').addEventListener('click', async () => {
   try {
     await api(`/days/${state.day}/start`, { method: 'POST', body: JSON.stringify({ resume: true }) });
-    switchTab('chat'); await loadDay(); subscribe();
+    switchTab(); await loadDay(); subscribe();
   } catch (e) { alert(e.message); }
 });
-
-$('#btn-more').addEventListener('click', async () => {
-  const feedback = $('#more-feedback').value.trim();
-  if (!feedback) return alert('请填写反馈');
+async function closeDay() {
   try {
-    await api(`/days/${state.day}/discuss-more`, { method: 'POST', body: JSON.stringify({ feedback }) });
-    $('#more-feedback').value = '';
-    switchTab('chat'); await loadDay(); subscribe();
+    await api(`/days/${state.day}/close`, { method: 'POST' });
+    await Promise.all([loadDay(), loadDays(), loadCompany()]);
+    openReport();
   } catch (e) { alert(e.message); }
-});
-
-$('#btn-close-day').addEventListener('click', async () => {
-  try {
-    const r = await api(`/days/${state.day}/close`, { method: 'POST' });
-    await Promise.all([loadDay(), loadDays(), loadDecisions(), loadReport(), loadCompany()]);
-    switchTab('reports');
-  } catch (e) { alert(e.message); }
-});
-
-function esc(s) {
-  const d = document.createElement('div');
-  d.textContent = s == null ? '' : String(s);
-  return d.innerHTML;
 }
+$('#btn-close').addEventListener('click', closeDay);
+
+// 弹层点击遮罩关闭
+document.querySelectorAll('.modal-bg').forEach(m =>
+  m.addEventListener('click', (e) => { if (e.target === m) m.classList.remove('show'); }));
 
 // ---------- boot ----------
 loadCompany(); loadDays();

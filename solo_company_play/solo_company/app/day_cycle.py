@@ -300,13 +300,13 @@ def render_daily_report(conn, ledger: Ledger, day: int) -> str:
             + (f"（{d['note']}）" if d["note"] else "")
         )
 
-    cfo_analysis = "（本轮无 CFO 发言）"
-    cfo_rows = conn.execute(
-        "SELECT content FROM messages WHERE day=? AND speaker='cfo' ORDER BY seq DESC LIMIT 1",
+    closing_analysis = "（本轮无 CEO 收官发言）"
+    ceo_rows = conn.execute(
+        "SELECT content FROM messages WHERE day=? AND speaker='ceo' ORDER BY seq DESC LIMIT 1",
         (day,),
     ).fetchall()
-    if cfo_rows:
-        cfo_analysis = cfo_rows[0]["content"]
+    if ceo_rows:
+        closing_analysis = ceo_rows[0]["content"]
 
     pnl = ledger.pnl()
     from .prompts import REPORT_TEMPLATE
@@ -325,5 +325,5 @@ def render_daily_report(conn, ledger: Ledger, day: int) -> str:
         income=pnl["income"],
         expense=pnl["expense"],
         net=pnl["net"],
-        cfo_analysis=cfo_analysis,
+        closing_analysis=closing_analysis,
     )

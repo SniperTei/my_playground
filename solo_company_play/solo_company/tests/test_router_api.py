@@ -69,7 +69,7 @@ async def test_full_flow_over_http(app_client):
 
     original = router_mod.get_model_client
     router_mod.get_model_client = fake_client_factory
-    app.state.selector_func = rotation_selector(["pm", "growth", "cfo", "cto"])
+    app.state.selector_func = rotation_selector(["pm", "ceo", "cto"])
     try:
         resp = await client.post(f"/api/days/{day}/start", json={})
         assert resp.status_code == 202
@@ -176,7 +176,7 @@ async def test_book_expense_flow_changes_company_cash(app_client):
 
     original = router_mod.get_model_client
     router_mod.get_model_client = lambda: get_replay_client([text])
-    app.state.selector_func = rotation_selector(["cfo"])
+    app.state.selector_func = rotation_selector(["ceo"])
     try:
         await client.post(f"/api/days/{day}/start", json={})
         import asyncio

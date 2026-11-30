@@ -61,6 +61,8 @@ def build_day_task(conn, day: int, agenda: str, round_no: int = 1,
         f"【创始人画像】\n{founder_profile()}\n",
         f"【产品组合现状】\n{products_material()}\n",
         f"【历史进展】\n{previous_day_summary(conn, day)}\n",
+        f"【参会角色】本场只有：{'、'.join(prompts.AGENT_NAMES)}"
+        f"（没有其他同事，请勿提及或 @ 不存在的角色）\n",
         f"【今日议程（第 {day} 天，第 {round_no} 轮讨论）——来自老板】\n{agenda}",
     ]
     if user_feedback:

@@ -49,7 +49,7 @@ async def test_full_day_to_reported(tmp_db, tmp_path, monkeypatch):
 
     done = await day_cycle.run_discussion(
         tmp_db, day, client, BudgetGuard(), sink=sink,
-        selector_func=rotation_selector(["pm", "growth", "cfo", "cto"]),
+        selector_func=rotation_selector(["pm", "ceo", "cto"]),
     )
 
     # 状态机到位
@@ -60,7 +60,7 @@ async def test_full_day_to_reported(tmp_db, tmp_path, monkeypatch):
     # 消息入库 + sink 推送
     msgs = day_cycle.get_messages(tmp_db, day)
     assert len(msgs) == 3
-    assert [m["speaker"] for m in msgs] == ["pm", "growth", "cfo"]
+    assert [m["speaker"] for m in msgs] == ["pm", "ceo", "cto"]
     assert sum(1 for e in events if e["event"] == "message") == 3
     assert any(e["event"] == "decision" for e in events)
     assert any(e["event"] == "done" for e in events)
@@ -101,7 +101,7 @@ async def test_settle_executes_money_decision(tmp_db, tmp_path, monkeypatch):
     day = day_cycle.create_day(tmp_db, "域名要不要买")
     await day_cycle.run_discussion(
         tmp_db, day, client, BudgetGuard(),
-        selector_func=rotation_selector(["cfo"]),
+        selector_func=rotation_selector(["ceo"]),
     )
     dec = day_cycle.get_decisions(tmp_db, day)[0]
     day_cycle.triage_decision(tmp_db, day, dec["id"], "confirm", note="同意")
@@ -136,14 +136,14 @@ async def test_discuss_more_round_cap(tmp_db):
         client = get_replay_client(round_script[round_no * 2: round_no * 2 + 2])
         await day_cycle.run_discussion(
             tmp_db, day, client, BudgetGuard(),
-            selector_func=rotation_selector(["pm", "growth"]),
+            selector_func=rotation_selector(["pm", "cto"]),
             user_feedback="请聚焦定价" if round_no else "",
         )
     assert day_cycle.get_day(tmp_db, day)["round"] == 3
     with pytest.raises(DayCycleError, match="3 轮"):
         await day_cycle.run_discussion(
             tmp_db, day, get_replay_client([PLAIN_TEXT]), BudgetGuard(),
-            selector_func=rotation_selector(["pm", "growth"]),
+            selector_func=rotation_selector(["pm", "cto"]),
         )
 
 

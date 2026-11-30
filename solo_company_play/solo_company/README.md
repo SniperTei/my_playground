@@ -1,6 +1,6 @@
 # solo_company v2
 
-AutoGen 多 Agent 自由对话模拟经营系统。4 个虚拟高管（PM / Growth / CFO / CTO）
+AutoGen 多 Agent 自由对话模拟经营系统。3 个虚拟高管（CEO / CTO / PM）
 围绕你的真实产品组合（req_agent / oneline_books / football_assistant，均零收入）
 自由讨论如何赚到第一笔收入，产出待确认的决策；你（老板）逐日推进：
 开日 → 看对话流 → 确认/编辑/否决决策 → 结算 → 收日报。
