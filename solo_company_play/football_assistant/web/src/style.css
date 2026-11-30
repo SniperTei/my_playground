@@ -1,0 +1,12 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #f4f7fb;
+  color: #1f2d3d;
+}
+#app { min-height: 100vh; }
+
+.page { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+.card-block { margin-bottom: 16px; }
+.muted { color: #8492a6; font-size: 13px; }
