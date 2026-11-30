@@ -1,4 +1,4 @@
-data/
+*.db
 __pycache__/
 *.pyc
 .venv/
@@ -6,3 +6,5 @@ __pycache__/
 .pytest_cache/
 .env
 dist/
+.claude/
+context.md

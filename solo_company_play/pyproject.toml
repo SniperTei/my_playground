@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "solo-company"
+version = "0.1.0"
+description = "One-person company multi-agent simulation on LangGraph"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=1.2,<2",
+    "langgraph-checkpoint-sqlite>=2.0",
+    "langchain>=0.3",
+    "langchain-anthropic>=0.3",
+    "langchain-openai>=0.3",
+    "pydantic>=2.7",
+    "pyyaml>=6",
+    "rich>=13",
+    "jinja2>=3.1",
+    "numpy>=1.26",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+deepseek = ["langchain-deepseek>=1.0"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+solo = "solo_company.runners.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+solo_company = ["prompts/*.j2", "config_default/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+timeout = 120

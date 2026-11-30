@@ -1,0 +1,39 @@
+# 一人公司模拟配置（用户可编辑；缺省值见 src/solo_company/config_default/settings.yaml）
+# 模型按角色配置：default 兜底，可选 employee0 / employee1 / finance 单独指定
+# 语法 provider:model；支持 anthropic: openai: deepseek: 以及 qwen: / glm:（OpenAI 兼容端点）
+# key 用环境变量：ANTHROPIC_API_KEY / OPENAI_API_KEY / DEEPSEEK_API_KEY / DASHSCOPE_API_KEY / GLM_API_KEY
+models:
+  default: deepseek:deepseek-chat
+  # employee0: deepseek:deepseek-chat
+  # employee1: qwen:qwen-plus
+  # finance: glm:glm-4.6
+
+company:
+  initial_capital: 10000
+  max_discussion_rounds: 4        # 1 轮 = employee0 + employee1 各发言一次
+  daily_token_budget: 60000       # BudgetGuard 日熔断
+  total_token_budget: 600000      # 全局熔断
+  discussion_window: 12           # 注入 prompt 的历史消息条数
+  max_tool_iterations: 4          # 单个 agent node 内 ReAct 循环上限
+
+scenarios:
+  direction:
+    context_file: context.md   # 你的创始人背景，模板见 context.example.md
+    workdir: data/direction
+  content:
+    seed: 7
+    rpm: 6.0                      # 每千次曝光收益（虚拟币）
+    base_exposure_mu: 10.0        # LogNormal 基础曝光 ln-均值（中位数曝光 ≈ 2.2 万）
+    base_exposure_sigma: 0.8
+    trending_boost: 3.0           # 命中热点话题的曝光乘数
+    trending_topics_per_day: 3
+    video_cost: 500
+    article_cost: 100
+    decay_half_life_days: 2       # D+1..D+7 指数衰减半衰期
+    lifetime_days: 7
+  stock:
+    seed: 11
+    daily_drift: 0.01
+    event_prob: 0.15              # 每日每标的事件冲击概率
+    event_impact: [0.05, 0.15]    # 冲击幅度区间
+    commission_rate: 0.001        # 佣金
